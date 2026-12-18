@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
   DREAMWORLD_MOODS,
   type DreamworldMood,
@@ -12,6 +13,11 @@ import {
   disposeSubtree,
   smoothstep01,
 } from './DreamworldUtils';
+import {
+  attachFoliageWindSway,
+  createSafeHdrReflector,
+  loadNormalizedTripoGlb,
+} from './TripoAssetLoader';
 
 const MALIBU_SKY_VERT = /* glsl */ `
   varying vec3 vWorldDir;
@@ -44,7 +50,7 @@ const MALIBU_SKY_FRAG = /* glsl */ `
   float fbm(vec2 p) {
     float v = 0.0;
     float a = 0.5;
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 4; i++) {
       v += a * noise(p);
       p *= 2.04;
       a *= 0.5;
@@ -55,48 +61,56 @@ const MALIBU_SKY_FRAG = /* glsl */ `
   void main() {
     if (uBlend <= 0.002) discard;
     vec3 dir = normalize(vWorldDir);
-    float h = clamp(dir.y, -0.1, 1.0);
+    float h = clamp(dir.y, -0.15, 1.0);
+    float az = atan(dir.x, -dir.z);
 
-    // Golden-hour Malibu peach-coral-lavender Dreamcore twilight gradient
-    vec3 horizonGlow = vec3(0.98, 0.58, 0.34);
-    vec3 roseMid = vec3(0.58, 0.29, 0.36);
-    vec3 violetUpper = vec3(0.18, 0.13, 0.28);
+    // Hazy dreamcore Malibu rose-peach-lavender twilight sky (zero flat photos!)
+    vec3 horizonHaze = vec3(0.76, 0.44, 0.36);
+    vec3 roseMid = vec3(0.45, 0.24, 0.34);
+    vec3 violetUpper = vec3(0.17, 0.12, 0.26);
     vec3 deepZenith = vec3(0.08, 0.07, 0.16);
 
-    vec3 col = mix(horizonGlow, roseMid, smoothstep(0.01, 0.24, h));
-    col = mix(col, violetUpper, smoothstep(0.20, 0.52, h));
+    vec3 col = mix(horizonHaze, roseMid, smoothstep(-0.02, 0.24, h));
+    col = mix(col, violetUpper, smoothstep(0.18, 0.52, h));
     col = mix(col, deepZenith, smoothstep(0.46, 0.92, h));
 
-    // Low molten Pacific sunset orb (slightly right of center, mirroring malibu-sunset.jpg)
-    vec3 sunDir = normalize(vec3(0.20, 0.095, -0.975));
+    // Soft diffused molten-peach setting sun veiled by coastal sea mist
+    vec3 sunDir = normalize(vec3(0.22, 0.105, -0.97));
     float sunDot = max(0.0, dot(dir, sunDir));
-    float sunDisc = smoothstep(0.9985, 0.99945, sunDot);
-    float sunAura = pow(sunDot, 12.0) * 0.62 + pow(sunDot, 64.0) * 0.72 + pow(sunDot, 3.0) * 0.18;
-    col += vec3(1.0, 0.66, 0.34) * sunAura * (0.9 + uAudioEnergy * 0.15);
-    col += vec3(1.0, 0.94, 0.80) * sunDisc * 1.65;
+    float sunCore = smoothstep(0.9972, 0.9993, sunDot);
+    float sunHaze = pow(sunDot, 5.0) * 0.30 + pow(sunDot, 22.0) * 0.34;
+    col += vec3(0.98, 0.64, 0.38) * sunHaze * (0.92 + uAudioEnergy * 0.12);
+    col += vec3(1.0, 0.88, 0.72) * sunCore * 0.55;
 
-    // Multi-layer drifting sunlit cumulus & dreamcore cotton clouds
-    if (dir.y > 0.01) {
-      vec2 cloudUv = dir.xz / (dir.y + 0.18) * 0.75;
-      float c1 = fbm(cloudUv * 1.15 + vec2(uTime * 0.014, -uTime * 0.008));
-      float c2 = fbm(cloudUv * 2.4 - vec2(uTime * 0.022, uTime * 0.006));
-      float cloudDensity = smoothstep(0.42, 0.76, c1 * 0.72 + c2 * 0.34) * smoothstep(0.01, 0.14, dir.y) * smoothstep(0.88, 0.25, dir.y);
-      vec3 cloudShadow = vec3(0.24, 0.14, 0.26);
-      vec3 cloudLit = mix(vec3(0.98, 0.56, 0.42), vec3(1.0, 0.82, 0.54), pow(sunDot, 3.5));
-      float rim = smoothstep(0.35, 0.82, c2) * (0.45 + 0.55 * pow(sunDot, 2.0));
-      vec3 cloudCol = mix(cloudShadow, cloudLit, rim);
-      col = mix(col, cloudCol, cloudDensity * 0.74);
+    // Soft dreamcore sea-mist clouds drifting gently across the twilight dome
+    if (dir.y > 0.0) {
+      vec2 cloudUv = dir.xz / (dir.y + 0.22) * 0.68;
+      float c1 = fbm(cloudUv * 1.1 + vec2(uTime * 0.012, -uTime * 0.006));
+      float c2 = fbm(cloudUv * 2.3 - vec2(uTime * 0.018, uTime * 0.005));
+      float cloudDensity = smoothstep(0.42, 0.78, c1 * 0.7 + c2 * 0.34)
+                         * smoothstep(0.0, 0.16, dir.y)
+                         * smoothstep(0.86, 0.24, dir.y);
+      vec3 cloudShadow = vec3(0.24, 0.15, 0.27);
+      vec3 cloudLit = mix(vec3(0.88, 0.52, 0.44), vec3(0.96, 0.74, 0.50), pow(sunDot, 3.0));
+      vec3 cloudCol = mix(cloudShadow, cloudLit, smoothstep(0.32, 0.80, c2));
+      col = mix(col, cloudCol, cloudDensity * 0.64);
     }
 
-    // Delicate twilight stars emerging high in the violet zenith
-    if (dir.y > 0.25) {
-      vec2 starGrid = floor((dir.xz / (dir.y + 0.1)) * 95.0);
+    // Thick misty horizon veil melting distant palms & reefs into dreamcore haze
+    float mist = fbm(vec2(az * 2.8 - uTime * 0.018, h * 5.2 + 1.2));
+    float horizonBand = exp(-pow((h - 0.04) / 0.18, 2.0));
+    col += vec3(0.48, 0.28, 0.34) * horizonBand * (0.22 + mist * 0.20);
+
+    // Subtle twilight stars high in the violet zenith
+    if (dir.y > 0.28) {
+      vec2 starGrid = floor((dir.xz / (dir.y + 0.1)) * 92.0);
       float sr = hash(starGrid);
-      float twinkle = 0.65 + 0.35 * sin(uTime * 2.1 + sr * 40.0);
+      float twinkle = 0.65 + 0.35 * sin(uTime * 2.0 + sr * 40.0);
       float star = step(0.994, sr) * smoothstep(0.28, 0.72, dir.y) * twinkle;
-      col += vec3(1.0, 0.94, 0.88) * star * 0.65;
+      col += vec3(1.0, 0.94, 0.88) * star * 0.52;
     }
 
+    col = min(col, vec3(0.86));
     gl_FragColor = vec4(col, uBlend);
   }
 `;
@@ -132,22 +146,6 @@ const MIRROR_SEA_FRAG = /* glsl */ `
     );
   }
 
-  // Analytical sky reflection matching the Malibu Dreamcore sky dome
-  vec3 evalSkyReflection(vec3 rd, float energy) {
-    float h = clamp(rd.y, 0.0, 1.0);
-    vec3 horizon = vec3(0.98, 0.56, 0.32);
-    vec3 rose = vec3(0.56, 0.27, 0.35);
-    vec3 violet = vec3(0.16, 0.11, 0.25);
-    vec3 sky = mix(horizon, rose, smoothstep(0.0, 0.24, h));
-    sky = mix(sky, violet, smoothstep(0.20, 0.65, h));
-
-    vec3 sunDir = normalize(vec3(0.20, 0.095, -0.975));
-    float sDot = max(0.0, dot(rd, sunDir));
-    sky += vec3(1.0, 0.68, 0.34) * pow(sDot, 10.0) * 0.72;
-    sky += vec3(1.0, 0.90, 0.68) * pow(sDot, 120.0) * (1.85 + energy * 0.35);
-    return sky;
-  }
-
   void main() {
     if (uBlend <= 0.002) discard;
 
@@ -155,74 +153,68 @@ const MIRROR_SEA_FRAG = /* glsl */ `
     float dist = length(p);
     vec3 V = normalize(cameraPosition - vWorldPos);
 
-    // Multi-octave silky shallow mirror ocean wave height & gradient
     float t = uTime;
-    float w1 = noise(p * 0.34 + vec2(t * 0.18, -t * 0.32));
-    float w2 = noise(p * 0.92 + vec2(-t * 0.24, -t * 0.42));
-    float w3 = noise(p * 2.35 + vec2(t * 0.45, -t * 0.65));
+    float w1 = noise(p * 0.36 + vec2(t * 0.16, -t * 0.28));
+    float w2 = noise(p * 1.05 + vec2(-t * 0.22, -t * 0.38));
+    float w3 = noise(p * 2.55 + vec2(t * 0.42, -t * 0.58));
 
-    // Gentle dreamcore swell normal (ultra-calm mirror near shelf, livelier Pacific ripples further out)
-    float calmFactor = smoothstep(2.6, 12.0, dist);
+    float calmFactor = smoothstep(2.8, 12.0, dist);
     float eps = 0.09;
     float hC = w1 * 0.55 + w2 * 0.30 + w3 * 0.15;
-    float hX = noise((p + vec2(eps, 0.0)) * 0.34 + vec2(t * 0.18, -t * 0.32)) * 0.55
-             + noise((p + vec2(eps, 0.0)) * 0.92 + vec2(-t * 0.24, -t * 0.42)) * 0.30
-             + noise((p + vec2(eps, 0.0)) * 2.35 + vec2(t * 0.45, -t * 0.65)) * 0.15;
-    float hZ = noise((p + vec2(0.0, eps)) * 0.34 + vec2(t * 0.18, -t * 0.32)) * 0.55
-             + noise((p + vec2(0.0, eps)) * 0.92 + vec2(-t * 0.24, -t * 0.42)) * 0.30
-             + noise((p + vec2(0.0, eps)) * 2.35 + vec2(t * 0.45, -t * 0.65)) * 0.15;
+    float hX = noise((p + vec2(eps, 0.0)) * 0.36 + vec2(t * 0.16, -t * 0.28)) * 0.55
+             + noise((p + vec2(eps, 0.0)) * 1.05 + vec2(-t * 0.22, -t * 0.38)) * 0.30
+             + noise((p + vec2(eps, 0.0)) * 2.55 + vec2(t * 0.42, -t * 0.58)) * 0.15;
+    float hZ = noise((p + vec2(0.0, eps)) * 0.36 + vec2(t * 0.16, -t * 0.28)) * 0.55
+             + noise((p + vec2(0.0, eps)) * 1.05 + vec2(-t * 0.22, -t * 0.38)) * 0.30
+             + noise((p + vec2(0.0, eps)) * 2.55 + vec2(t * 0.42, -t * 0.58)) * 0.15;
 
-    float waveAmp = mix(0.085, 0.26, calmFactor);
+    float waveAmp = mix(0.06, 0.22, calmFactor);
     vec3 N = normalize(vec3((hC - hX) * waveAmp / eps, 1.0, (hC - hZ) * waveAmp / eps));
 
-    // Subtle concentric dreamcore water ripples expanding around the Hi-Fi listening island!
+    // Gentle concentric ripples around the listening island
     float ringDist = length(p - vec2(0.0, 0.05));
-    float ringEnv = smoothstep(11.5, 4.0, ringDist) * smoothstep(2.6, 3.8, ringDist);
-    float ringWave = sin(ringDist * 4.4 - t * 1.65) * ringEnv * (0.028 + uAudioEnergy * 0.018);
+    float ringEnv = smoothstep(11.0, 3.8, ringDist) * smoothstep(2.5, 3.7, ringDist);
+    float ringWave = sin(ringDist * 4.2 - t * 1.45) * ringEnv * (0.025 + uAudioEnergy * 0.015);
     vec2 radialDir = normalize(p + vec2(0.0001));
     N = normalize(N + vec3(radialDir.x * ringWave, 0.0, radialDir.y * ringWave));
 
-    vec3 R = reflect(-V, N);
-    R.y = max(0.005, R.y);
-    vec3 skyRefl = evalSkyReflection(R, uAudioEnergy);
-
-    // Physical Schlick Fresnel between deep velvet twilight ocean & radiant sunset sky mirror
     float ndv = max(0.0, dot(N, V));
-    float fresnel = 0.20 + 0.80 * pow(1.0 - ndv, 3.2);
-    vec3 deepWater = vec3(0.055, 0.045, 0.095);
-    vec3 shallowTint = vec3(0.12, 0.085, 0.15);
-    vec3 waterBody = mix(deepWater, shallowTint, smoothstep(16.0, 2.5, dist));
+    float fresnel = 0.22 + 0.78 * pow(1.0 - ndv, 3.0);
 
-    vec3 col = mix(waterBody, skyRefl * 0.92, clamp(fresnel, 0.0, 0.95));
+    vec3 deepTwilight = vec3(0.09, 0.055, 0.11);
+    vec3 sunsetTint = mix(vec3(0.54, 0.26, 0.34), vec3(0.86, 0.48, 0.32), smoothstep(0.1, 0.9, w1));
+    vec3 col = mix(deepTwilight, sunsetTint * 0.72, fresnel * 0.75);
 
-    // Shimmering molten golden Pacific sun glitter column dancing right across wave crests!
-    vec3 sunDir = normalize(vec3(0.20, 0.105, -0.975));
+    // Molten golden Pacific sun glitter path shimmering on ripples
+    vec3 sunDir = normalize(vec3(0.22, 0.11, -0.97));
     vec3 H = normalize(sunDir + V);
-    float spec = pow(max(0.0, dot(N, H)), 140.0);
-    float broadSpec = pow(max(0.0, dot(N, H)), 20.0);
-    float glitterMask = smoothstep(0.32, 0.72, w3);
-    col += vec3(1.0, 0.90, 0.64) * spec * (1.85 + glitterMask * 0.95);
-    col += vec3(1.0, 0.60, 0.30) * broadSpec * 0.36;
+    float spec = pow(max(0.0, dot(N, H)), 96.0);
+    float broadSpec = pow(max(0.0, dot(N, H)), 18.0);
+    col += vec3(1.0, 0.84, 0.56) * spec * (0.68 + smoothstep(0.35, 0.75, w3) * 0.48);
+    col += vec3(0.95, 0.52, 0.30) * broadSpec * 0.24;
 
-    // Subtle warm golden reflection pool directly mirroring the warm-lit walnut credenza & giant vinyl
-    float islandGlow = exp(-pow(p.x / 3.4, 2.0) - pow((p.y - 0.35) / 2.2, 2.0));
-    col += vec3(0.85, 0.56, 0.28) * islandGlow * (0.14 + uAudioEnergy * 0.06);
+    // Warm golden reflection pool around the flanking Tripo pier lanterns
+    float l1 = exp(-dot(p - vec2(-4.95, -2.55), p - vec2(-4.95, -2.55)) * 0.15);
+    float l2 = exp(-dot(p - vec2(5.15, -2.85), p - vec2(5.15, -2.85)) * 0.15);
+    col += vec3(0.98, 0.58, 0.24) * (l1 + l2) * 0.34;
 
-    // Delicate luminous shoreline foam ring whispering around the credenza silhouette
-    float foamRing = exp(-pow((ringDist - 3.65) / 0.22, 2.0)) * (0.45 + 0.55 * w2);
-    col += vec3(1.0, 0.84, 0.66) * foamRing * 0.14;
+    // Delicate luminous shoreline ripple ring around credenza
+    float foamRing = exp(-pow((ringDist - 3.75) / 0.22, 2.0)) * (0.45 + 0.55 * w2);
+    col += vec3(1.0, 0.82, 0.66) * foamRing * 0.12;
 
-    // Soft grounding shadow directly under the walnut credenza
+    // Soft grounding shadow directly under walnut credenza
     vec2 sd = abs(p - vec2(0.0, 0.05));
     float underShelf = smoothstep(3.15, 2.3, sd.x) * smoothstep(1.0, 0.45, sd.y);
-    col *= mix(1.0, 0.48, underShelf);
+    col *= mix(1.0, 0.52, underShelf);
 
-    // Seamless sunset mist horizon melt
-    float fogFactor = smoothstep(26.0, 68.0, dist);
-    col = mix(col, uFogColor, fogFactor * 0.82);
+    // Hazy sunset sea-mist fade into horizon
+    float fogFactor = smoothstep(9.5, 34.0, dist);
+    col = mix(col, uFogColor, fogFactor * 0.90);
 
-    float edgeAlpha = smoothstep(70.0, 56.0, dist) * uBlend;
-    gl_FragColor = vec4(col, edgeAlpha);
+    // Semi-translucent near the island so the real-time HDR-safe Reflector mirror shines crisply through!
+    float mirrorWindow = smoothstep(14.5, 4.5, dist);
+    float alpha = mix(0.92, 0.44, mirrorWindow) * smoothstep(54.0, 38.0, dist) * uBlend;
+    gl_FragColor = vec4(min(col, vec3(0.84)), alpha);
   }
 `;
 
@@ -230,24 +222,38 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
   public readonly id = 'malibu-sunset' as const;
   public readonly root = new THREE.Group();
 
-  private propsGroup = new THREE.Group();
+  private tripoHeroGroup = new THREE.Group();
+  private tripoBackdropGroup = new THREE.Group();
   private skyMat: THREE.ShaderMaterial;
+  private mirrorReflector: Reflector;
   private waterMat: THREE.ShaderMaterial;
   private waterMesh: THREE.Mesh;
-  private mistPlanes: Array<{ mesh: THREE.Mesh; baseX: number; speed: number; phase: number; baseOpacity: number }> = [];
+
+  private windUniforms: Array<{ value: number }> = [];
   private lanternLights: THREE.PointLight[] = [];
+  private lanternFlameMats: THREE.MeshStandardMaterial[] = [];
+  private mistPlanes: Array<{
+    mesh: THREE.Mesh;
+    baseX: number;
+    speed: number;
+    phase: number;
+    baseOpacity: number;
+  }> = [];
   private emberPoints: THREE.Points;
   private emberMat: THREE.PointsMaterial;
   private emberBasePos: Float32Array;
-  private totalEmberCount = 170;
+  private totalEmberCount = 150;
+
+  private assetsReady = false;
+  private disposed = false;
 
   constructor() {
-    this.root.name = 'dreamworld-malibu-mirror-sea';
+    this.root.name = 'dreamworld-malibu-mirror-sea-tripo';
     this.root.visible = false;
 
     const rnd = createSeededRandom(90265);
 
-    // 1. 360° Golden-Hour Malibu Sunset Cloud & Twilight Sky Dome
+    // 1. 360° Hazy Dreamcore Malibu Sunset Sky Dome
     this.skyMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -261,18 +267,27 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
       depthWrite: false,
     });
     const skyDome = new THREE.Mesh(new THREE.SphereGeometry(72, 48, 32), this.skyMat);
-    skyDome.renderOrder = -10;
+    skyDome.renderOrder = -12;
     this.root.add(skyDome);
 
-    // 2. Dreamcore Shallow Infinity Mirror Ocean Plane (sits cleanly at y = -0.004)
-    const waterGeo = new THREE.PlaneGeometry(144, 144, 1, 1);
+    // 2. Real-Time Physical HDR-Safe Mirror Sea Reflector (y = -0.008)
+    this.mirrorReflector = createSafeHdrReflector(
+      new THREE.CircleGeometry(24, 40),
+      0x8b6070,
+      [this.tripoBackdropGroup],
+      384
+    );
+    this.root.add(this.mirrorReflector);
+
+    // 3. Translucent Rippling Sunset Sea Overlay (y = -0.003)
+    const waterGeo = new THREE.PlaneGeometry(116, 116, 1, 1);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uBlend: { value: 0 },
         uAudioEnergy: { value: 0 },
-        uFogColor: { value: new THREE.Color('#6b3b44') },
+        uFogColor: { value: new THREE.Color(DREAMWORLD_MOODS['malibu-sunset'].fogColor) },
       },
       vertexShader: MIRROR_SEA_VERT,
       fragmentShader: MIRROR_SEA_FRAG,
@@ -280,197 +295,211 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
       depthWrite: true,
     });
     this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
-    this.waterMesh.position.y = -0.004;
+    this.waterMesh.position.y = -0.003;
     this.root.add(this.waterMesh);
 
-    this.root.add(this.propsGroup);
+    this.tripoHeroGroup.name = 'tripo-malibu-hero-piers';
+    this.tripoBackdropGroup.name = 'tripo-malibu-coastal-backdrop';
+    this.root.add(this.tripoHeroGroup, this.tripoBackdropGroup);
 
-    // 3. Sculpted Left Malibu Coastal Headland Silhouette + Distant Cliffside Villa Lights (faithful to malibu-sunset.jpg!)
-    this.buildCoastalHeadland(rnd);
-
-    // 4. Dreamcore Weathered Wooden Sea-Pier Pilings & Warm Marine Lanterns framing the far flanks
-    this.buildDreamcorePierPilings();
-
-    // 5. Low Peach-Gold Horizon Sea-Mist Veils
+    // 4. Layered Peach-Rose-Lavender Dreamcore Sea Mist Veils (behind z < -7.5)
     const mistTex = createMistCloudTexture();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 14; i++) {
       const mMat = new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: i % 2 === 0 ? '#f7a579' : '#c880a8',
+        color: i % 3 === 0 ? '#f4a27e' : i % 3 === 1 ? '#d48ab2' : '#c892a8',
         transparent: true,
         opacity: 0,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const w = 13.0 + rnd() * 12.0;
-      const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.28), mMat);
-      const mx = (rnd() - 0.5) * 44.0;
-      mPlane.position.set(mx, 1.4 + rnd() * 2.6, -18.0 - rnd() * 24.0);
+      const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.4), mMat);
+      const mx = (rnd() - 0.5) * 38.0;
+      mPlane.position.set(mx, 1.0 + rnd() * 3.8, -8.5 - rnd() * 19.0);
       this.mistPlanes.push({
         mesh: mPlane,
         baseX: mx,
         speed: 0.1 + rnd() * 0.14,
         phase: rnd() * Math.PI * 2,
-        baseOpacity: 0.08 + rnd() * 0.07,
+        baseOpacity: 0.14 + rnd() * 0.09,
       });
       this.root.add(mPlane);
     }
 
-    // 6. Floating Golden Sunset Sea-Spray Bokeh Motes
-    const pos = new Float32Array(this.totalEmberCount * 3);
+    // 5. Floating Warm Golden Sea-Spray Twilight Embers
+    const emberPos = new Float32Array(this.totalEmberCount * 3);
     this.emberBasePos = new Float32Array(this.totalEmberCount * 3);
     for (let i = 0; i < this.totalEmberCount; i++) {
-      const ex = (rnd() - 0.5) * 32.0;
-      const ey = 0.45 + rnd() * 8.6;
-      const ez = -22.0 + rnd() * 26.0;
-      pos[i * 3] = ex;
-      pos[i * 3 + 1] = ey;
-      pos[i * 3 + 2] = ez;
+      const ex = (rnd() - 0.5) * 24.0;
+      const ey = 0.55 + rnd() * 7.2;
+      const ez = -18.0 + rnd() * 21.0;
+      emberPos[i * 3] = ex;
+      emberPos[i * 3 + 1] = ey;
+      emberPos[i * 3 + 2] = ez;
       this.emberBasePos[i * 3] = ex;
       this.emberBasePos[i * 3 + 1] = ey;
       this.emberBasePos[i * 3 + 2] = ez;
     }
-    const eGeo = new THREE.BufferGeometry();
-    eGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const emberGeo = new THREE.BufferGeometry();
+    emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
     this.emberMat = new THREE.PointsMaterial({
       map: createSoftGlowSpriteTexture(
-        'rgba(255, 248, 224, 1.0)',
-        'rgba(255, 186, 118, 0.58)',
-        'rgba(255, 140, 96, 0.0)'
+        'rgba(255, 246, 224, 1.0)',
+        'rgba(255, 178, 120, 0.58)',
+        'rgba(230, 120, 140, 0.0)'
       ),
-      size: 0.11,
+      size: 0.095,
       transparent: true,
       opacity: 0,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    this.emberPoints = new THREE.Points(eGeo, this.emberMat);
+    this.emberPoints = new THREE.Points(emberGeo, this.emberMat);
     this.root.add(this.emberPoints);
+
+    // 6. Load Kimi's 3 Tripo PBR Malibu Assets
+    void this.populateTripoAssets();
   }
 
-  private buildCoastalHeadland(rnd: () => number): void {
-    const cliffMat = new THREE.MeshStandardMaterial({
-      color: '#1b111c',
-      roughness: 0.96,
-      metalness: 0.02,
-    });
+  private async populateTripoAssets(): Promise<void> {
+    try {
+      const [pierLantern, coastalRocks, coastalPalm] = await Promise.all([
+        loadNormalizedTripoGlb('malibu-pier-lantern.glb'),
+        loadNormalizedTripoGlb('malibu-coastal-rocks.glb'),
+        loadNormalizedTripoGlb('malibu-coastal-palm.glb'),
+      ]);
 
-    // Sculpted layered coastal ridge stretching out from the left horizon
-    const ridgeGeo = new THREE.PlaneGeometry(36, 16, 48, 18);
-    ridgeGeo.rotateX(-Math.PI / 2);
-    const pos = ridgeGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const rx = pos.getX(i); // -18..+18
-      const rz = pos.getZ(i); // -8..+8
-      // Taper down cleanly into the Pacific toward the right tip (+x) and front/back edges
-      const eastTaper = smoothstep01((16.5 - rx) / 26.0);
-      const edgeZ = Math.cos((rz / 8.0) * Math.PI * 0.5);
-      const profile =
-        (3.8 + Math.sin(rx * 0.24) * 1.15 + Math.cos(rx * 0.55 + rz * 0.35) * 0.55) *
-        eastTaper *
-        Math.max(0, edgeZ);
-      pos.setY(i, Math.max(-0.2, profile - 0.15));
-    }
-    ridgeGeo.computeVertexNormals();
-    const headland = new THREE.Mesh(ridgeGeo, cliffMat);
-    headland.position.set(-24.5, 0, -29.0);
-    headland.rotation.y = 0.22;
-    this.propsGroup.add(headland);
+      if (this.disposed) return;
 
-    // Subtle warm distant Malibu hillside villa lights twinkling along the coastal ridge
-    const lightGeo = new THREE.SphereGeometry(0.085, 8, 8);
-    const lightMat = new THREE.MeshBasicMaterial({ color: '#ffd394' });
-    const count = 28;
-    const villaInst = new THREE.InstancedMesh(lightGeo, lightMat, count);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < count; i++) {
-      const lx = -37.0 + rnd() * 23.0;
-      const lz = -24.5 - rnd() * 9.5;
-      const ly = 0.45 + rnd() * 2.1 * smoothstep01((-12.0 - lx) / 24.0);
-      dummy.position.set(lx, ly, lz);
-      dummy.scale.setScalar(0.65 + rnd() * 0.85);
-      dummy.updateMatrix();
-      villaInst.setMatrixAt(i, dummy.matrix);
-    }
-    villaInst.instanceMatrix.needsUpdate = true;
-    this.propsGroup.add(villaInst);
-  }
+      const dummy = new THREE.Object3D();
 
-  private buildDreamcorePierPilings(): void {
-    const driftwoodMat = new THREE.MeshStandardMaterial({
-      color: '#342522',
-      roughness: 0.9,
-      metalness: 0.04,
-    });
-    const brassCapMat = new THREE.MeshStandardMaterial({
-      color: '#cfa052',
-      roughness: 0.32,
-      metalness: 0.85,
-    });
-    const lanternGlassMat = new THREE.MeshStandardMaterial({
-      color: '#fff4d6',
-      emissive: '#ffaa48',
-      emissiveIntensity: 2.2,
-      roughness: 0.2,
-    });
+      // --- A. 4 Sculpted Weathered Sea-Pier Pilings with Hollow Brass Marine Lanterns ---
+      const pierMat = pierLantern.material.clone();
+      pierMat.roughness = 0.82;
+      pierMat.envMapIntensity = 0.78;
 
-    // Minimalist poetic pier pilings receding peacefully into the golden mirror sea on left & right flanks
-    const pilings: Array<[number, number, number, boolean]> = [
-      [-6.8, -4.6, 1.45, true],
-      [-9.2, -9.4, 1.25, false],
-      [-11.8, -14.8, 1.08, false],
-      [6.8, -4.6, 1.45, true],
-      [9.4, -9.8, 1.22, false],
-      [12.2, -15.4, 1.05, false],
-    ];
+      const pierSpecs: Array<{ x: number; z: number; h: number; rotY: number; lightPower: number }> = [
+        { x: -4.95, z: -2.55, h: 2.75, rotY: 0.42, lightPower: 2.6 },
+        { x: 5.15, z: -2.85, h: 2.82, rotY: -0.38, lightPower: 2.7 },
+        { x: -7.5, z: -9.4, h: 2.55, rotY: 0.85, lightPower: 1.75 },
+        { x: 7.7, z: -10.2, h: 2.6, rotY: -0.75, lightPower: 1.75 },
+      ];
 
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: '#ffcca0',
-      transparent: true,
-      opacity: 0.16,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
+      const flameGeo = new THREE.SphereGeometry(0.075, 14, 12);
+      for (const spec of pierSpecs) {
+        const pGroup = new THREE.Group();
+        pGroup.position.set(spec.x, -0.08, spec.z);
+        pGroup.rotation.y = spec.rotY;
 
-    for (const [px, pz, ph, hasLantern] of pilings) {
-      const postGroup = new THREE.Group();
-      postGroup.position.set(px, 0, pz);
+        const mesh = new THREE.Mesh(pierLantern.geometry, pierMat);
+        mesh.scale.setScalar(spec.h);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        pGroup.add(mesh);
 
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.145, ph, 14), driftwoodMat);
-      post.position.y = ph * 0.5 - 0.05;
-      postGroup.add(post);
+        // Warm marine lantern flame seated inside the top brass lantern cage
+        const flameY = spec.h * 0.835;
+        const flameMat = new THREE.MeshStandardMaterial({
+          color: '#fff4da',
+          emissive: '#ff9632',
+          emissiveIntensity: 2.5,
+          roughness: 0.25,
+        });
+        this.lanternFlameMats.push(flameMat);
+        const flame = new THREE.Mesh(flameGeo, flameMat);
+        flame.scale.set(0.85, 1.35, 0.85);
+        flame.position.set(0, flameY, 0);
+        pGroup.add(flame);
 
-      // Subtle rope band wrap
-      const rope = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.018, 8, 18), driftwoodMat);
-      rope.rotation.x = Math.PI / 2;
-      rope.position.y = ph * 0.78;
-      postGroup.add(rope);
-
-      // Subtle glowing water ripple ring around piling base
-      const waterRing = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.42, 28), ringMat);
-      waterRing.rotation.x = -Math.PI / 2;
-      waterRing.position.y = 0.008;
-      postGroup.add(waterRing);
-
-      if (hasLantern) {
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.06, 14), brassCapMat);
-        base.position.y = ph - 0.02;
-        postGroup.add(base);
-        const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.22, 12), lanternGlassMat);
-        glass.position.y = ph + 0.12;
-        postGroup.add(glass);
-        const cap = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.11, 14), brassCapMat);
-        cap.position.y = ph + 0.28;
-        postGroup.add(cap);
-
-        const light = new THREE.PointLight('#ffaa55', 0, 7.5, 1.45);
-        light.position.set(0, ph + 0.15, 0);
-        postGroup.add(light);
+        const light = new THREE.PointLight('#ffa040', 0, 12.0, 1.4);
+        light.position.set(0, flameY + 0.03, 0.05);
+        light.userData.baseIntensity = spec.lightPower;
+        pGroup.add(light);
         this.lanternLights.push(light);
+
+        this.tripoHeroGroup.add(pGroup);
       }
 
-      this.propsGroup.add(postGroup);
+      // --- B. Sculpted Low Coastal Basalt Reefs (Y-squashed per Kimi's note for low dreamy reefs!) ---
+      const rockMat = coastalRocks.material.clone();
+      rockMat.roughness = 0.62;
+      rockMat.envMapIntensity = 0.85;
+
+      // [x, z, widthScale, heightRatio, rotY]
+      const rockPlacements: Array<[number, number, number, number, number]> = [
+        // Left misty headland reef chain
+        [-9.8, -5.8, 3.8, 0.44, 0.4],
+        [-12.6, -10.5, 5.2, 0.48, 1.5],
+        [-15.4, -15.8, 6.6, 0.52, 2.7],
+        [-8.4, -15.5, 4.4, 0.42, 0.9],
+        [-17.2, -7.2, 5.6, 0.46, 3.8],
+        // Right distant reef chain framing the sunset glow
+        [10.2, -6.5, 3.6, 0.42, -0.6],
+        [13.4, -11.8, 5.0, 0.48, -1.8],
+        [16.2, -17.2, 6.2, 0.50, -2.9],
+        [9.6, -18.5, 4.6, 0.40, 2.1],
+        [17.5, -6.4, 5.2, 0.44, 4.3],
+      ];
+
+      const rockInst = new THREE.InstancedMesh(
+        coastalRocks.geometry,
+        rockMat,
+        rockPlacements.length
+      );
+      rockPlacements.forEach(([x, z, w, yRatio, rotY], i) => {
+        dummy.position.set(x, -0.22, z);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(w, w * yRatio, w * 0.88);
+        dummy.updateMatrix();
+        rockInst.setMatrixAt(i, dummy.matrix);
+      });
+      rockInst.instanceMatrix.needsUpdate = true;
+      rockInst.receiveShadow = true;
+      this.tripoBackdropGroup.add(rockInst);
+
+      // --- C. Graceful Backlit California Coastal Palms dissolving into Sunset Mist ---
+      const palmMat = coastalPalm.material.clone();
+      palmMat.roughness = 0.66;
+      palmMat.envMapIntensity = 0.72;
+      const windUniform = { value: 0 };
+      this.windUniforms.push(windUniform);
+      attachFoliageWindSway(palmMat, windUniform, 0.028);
+
+      // [x, z, height, rotY] — strictly outside central vinyl/lyrics sightline
+      const palmPlacements: Array<[number, number, number, number]> = [
+        [-11.8, -10.8, 10.6, 0.6],
+        [-14.8, -15.4, 11.8, 2.1],
+        [-10.4, -17.2, 9.8, 4.2],
+        [-16.2, -8.2, 10.2, 1.4],
+        [12.4, -11.6, 10.8, -0.8],
+        [15.4, -16.8, 12.0, -2.4],
+        [11.2, -19.2, 9.6, 3.1],
+        [16.6, -8.0, 9.8, -1.7],
+      ];
+
+      const palmInst = new THREE.InstancedMesh(
+        coastalPalm.geometry,
+        palmMat,
+        palmPlacements.length
+      );
+      palmPlacements.forEach(([x, z, h, rotY], i) => {
+        dummy.position.set(x, -0.1, z);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(h, h, h);
+        dummy.updateMatrix();
+        palmInst.setMatrixAt(i, dummy.matrix);
+      });
+      palmInst.instanceMatrix.needsUpdate = true;
+      this.tripoBackdropGroup.add(palmInst);
+
+      this.assetsReady = true;
+    } catch (err) {
+      console.error('[MalibuMirrorSeaWorld] Failed to load Tripo GLB models:', err);
     }
+  }
+
+  public isReady(): boolean {
+    return this.assetsReady;
   }
 
   public getMood(): DreamworldMood {
@@ -479,13 +508,9 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
 
   public update(ctx: DreamworldUpdateContext): void {
     const { elapsed, blend, audioEnergy, qualityScale } = ctx;
-    if (blend <= 0.002) {
-      this.root.visible = false;
-      for (const l of this.lanternLights) l.intensity = 0;
-      return;
-    }
+    this.root.visible = blend > 0.004;
+    if (!this.root.visible) return;
 
-    this.root.visible = true;
     const ease = smoothstep01(blend);
     const e = Math.max(0, Math.min(1, audioEnergy));
 
@@ -493,20 +518,35 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
     this.skyMat.uniforms.uBlend.value = ease;
     this.skyMat.uniforms.uAudioEnergy.value = e;
 
+    this.mirrorReflector.visible = qualityScale > 0.7 && ease > 0.32;
+
     this.waterMat.uniforms.uTime.value = elapsed;
     this.waterMat.uniforms.uBlend.value = ease;
     this.waterMat.uniforms.uAudioEnergy.value = e;
-    this.waterMesh.position.y = THREE.MathUtils.lerp(-0.04, -0.004, ease);
+    this.waterMesh.position.y = THREE.MathUtils.lerp(-0.04, -0.003, ease);
 
-    this.propsGroup.position.y = THREE.MathUtils.lerp(-0.7, 0.0, ease);
-    this.propsGroup.visible = ease > 0.04;
+    const riseY = THREE.MathUtils.lerp(-0.5, 0.0, ease);
+    this.tripoHeroGroup.position.y = riseY;
+    this.tripoHeroGroup.visible = ease > 0.05;
+    this.tripoBackdropGroup.position.y = riseY;
+    this.tripoBackdropGroup.visible = ease > 0.05;
 
-    this.lanternLights.forEach((l, i) => {
-      l.intensity = (1.65 + Math.sin(elapsed * 4.5 + i * 1.8) * 0.14) * ease;
+    for (const u of this.windUniforms) {
+      u.value = elapsed;
+    }
+
+    this.lanternLights.forEach((light, i) => {
+      const base = (light.userData.baseIntensity as number) || 2.4;
+      const flicker =
+        1.0 + Math.sin(elapsed * 5.8 + i * 2.3) * 0.07 + Math.cos(elapsed * 10.6 + i) * 0.05;
+      light.intensity = base * ease * flicker;
+    });
+    this.lanternFlameMats.forEach((mat, i) => {
+      mat.emissiveIntensity = (2.4 + Math.sin(elapsed * 5.2 + i) * 0.24) * ease;
     });
 
     for (const m of this.mistPlanes) {
-      m.mesh.position.x = m.baseX + Math.sin(elapsed * m.speed + m.phase) * 3.2;
+      m.mesh.position.x = m.baseX + Math.sin(elapsed * m.speed + m.phase) * 2.8;
       (m.mesh.material as THREE.MeshBasicMaterial).opacity = m.baseOpacity * ease;
     }
 
@@ -520,15 +560,17 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
       const bz = this.emberBasePos[i * 3 + 2];
       posAttr.setXYZ(
         i,
-        bx + Math.sin(elapsed * 0.26 + i * 0.77) * 0.65,
-        by + Math.cos(elapsed * 0.22 + i * 0.93) * 0.28,
-        bz + Math.sin(elapsed * 0.18 + i * 0.53) * 0.38
+        bx + Math.sin(elapsed * 0.34 + i * 0.85) * 0.55,
+        by + Math.cos(elapsed * 0.28 + i * 1.1) * 0.32,
+        bz + Math.sin(elapsed * 0.24 + i * 0.65) * 0.42
       );
     }
     posAttr.needsUpdate = true;
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.mirrorReflector.dispose();
     disposeSubtree(this.root);
   }
 }

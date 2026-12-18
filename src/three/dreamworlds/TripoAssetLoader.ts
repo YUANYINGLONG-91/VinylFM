@@ -1,6 +1,75 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+
+export const SAFE_HDR_MIRROR_SHADER = {
+  name: 'SafeHdrMirrorShader',
+  uniforms: {
+    color: { value: null },
+    tDiffuse: { value: null },
+    textureMatrix: { value: null },
+  },
+  vertexShader: /* glsl */ `
+    uniform mat4 textureMatrix;
+    varying vec4 vUv;
+    void main() {
+      vUv = textureMatrix * vec4( position, 1.0 );
+      gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    precision highp float;
+    uniform vec3 color;
+    uniform sampler2D tDiffuse;
+    varying vec4 vUv;
+    void main() {
+      vec4 base = texture2DProj( tDiffuse, vUv );
+      vec3 safe = max( base.rgb, vec3( 0.0 ) );
+      safe = safe / ( vec3( 1.0 ) + safe );
+      vec3 col = clamp( safe * color * 1.45, vec3( 0.0 ), vec3( 0.68 ) );
+      gl_FragColor = vec4( col, 1.0 );
+    }
+  `,
+};
+
+/**
+ * Creates an HDR-safe physical mirror Reflector that never triggers UnrealBloomPass white washout
+ * and optionally hides heavy background instanced groups during the reflection sub-pass for 60 FPS.
+ */
+export function createSafeHdrReflector(
+  geometry: THREE.BufferGeometry,
+  colorHex: number,
+  hiddenDuringReflection: THREE.Object3D[] = [],
+  resolution = 384
+): Reflector {
+  const reflector = new Reflector(geometry, {
+    clipBias: 0.004,
+    textureWidth: resolution,
+    textureHeight: resolution,
+    color: colorHex,
+    shader: SAFE_HDR_MIRROR_SHADER,
+  });
+  reflector.rotation.x = -Math.PI / 2;
+  reflector.position.y = -0.008;
+  reflector.visible = false;
+
+  if (hiddenDuringReflection.length > 0) {
+    const origBeforeRender = reflector.onBeforeRender;
+    reflector.onBeforeRender = (renderer, scene, camera, geo, mat, group) => {
+      const prevVis = hiddenDuringReflection.map((obj) => obj.visible);
+      for (const obj of hiddenDuringReflection) {
+        obj.visible = false;
+      }
+      origBeforeRender.call(reflector, renderer, scene, camera, geo, mat, group);
+      hiddenDuringReflection.forEach((obj, idx) => {
+        obj.visible = prevVis[idx];
+      });
+    };
+  }
+
+  return reflector;
+}
 
 export interface NormalizedTripoAsset {
   geometry: THREE.BufferGeometry;
