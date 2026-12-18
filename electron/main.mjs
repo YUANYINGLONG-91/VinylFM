@@ -32,6 +32,12 @@ const MIME_TYPES = {
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
   '.mov': 'video/quicktime',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.wasm': 'application/wasm',
+  '.splat': 'application/octet-stream',
+  '.ksplat': 'application/octet-stream',
+  '.hdr': 'application/octet-stream',
 };
 
 let mainWindow = null;

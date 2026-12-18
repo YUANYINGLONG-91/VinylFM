@@ -104,6 +104,12 @@ export class DreamworldManager {
     return this.cache.size;
   }
 
+  public isActiveWorldReady(): boolean {
+    const world = this.cache.get(this.activeMode);
+    if (!world) return false;
+    return typeof world.isReady === 'function' ? world.isReady() : true;
+  }
+
   public update(
     dt: number,
     effectiveBlend: number,

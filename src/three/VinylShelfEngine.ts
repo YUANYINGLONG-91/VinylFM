@@ -285,6 +285,7 @@ export class VinylShelfEngine {
       stageEnvironmentMode: this.stageEnvironmentMode,
       dreamworldActive: this.stageEnvironmentMode === 'dreamworld' && this.stageBlend > 0.05,
       dreamworldBuiltCount: this.dreamworlds.getBuiltWorldCount(),
+      dreamworldAssetsReady: this.dreamworlds.isActiveWorldReady(),
       stageActive: this.lastStageActive,
       stageBlend: Number(this.stageBlend.toFixed(3)),
       heroBackdropVisible: this.heroBackdrop.root.visible,

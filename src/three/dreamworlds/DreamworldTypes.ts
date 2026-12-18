@@ -43,6 +43,7 @@ export interface DreamworldUpdateContext {
 export interface IDreamworldScene {
   readonly id: RoomAmbianceMode;
   readonly root: THREE.Group;
+  isReady?(): boolean;
   getMood(customTintHex?: string): DreamworldMood;
   update(ctx: DreamworldUpdateContext): void;
   dispose(): void;
