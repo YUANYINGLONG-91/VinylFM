@@ -61,59 +61,31 @@ const KYOTO_SKY_FRAG = /* glsl */ `
     float h = clamp(dir.y, -0.15, 1.0);
     float az = atan(dir.x, -dir.z);
 
-    // Calibrated Arashiyama dawn-mist emerald Dreamcore sky (capped below HDR bloom threshold so reflections stay crisp!)
-    vec3 deepForest = vec3(0.038, 0.082, 0.056);
-    vec3 jadeMist = vec3(0.082, 0.165, 0.115);
-    vec3 sunlitHaze = vec3(0.22, 0.36, 0.25);
-    vec3 paleCeladon = vec3(0.48, 0.62, 0.52);
+    // Soft ethereal Arashiyama morning-mist sky dome (zero flat background photos — pure hazy dreamcore depth!)
+    vec3 deepForest = vec3(0.065, 0.135, 0.095);
+    vec3 jadeMist = vec3(0.145, 0.265, 0.195);
+    vec3 sunlitHaze = vec3(0.32, 0.47, 0.36);
+    vec3 paleCeladon = vec3(0.56, 0.69, 0.59);
 
-    vec3 col = mix(deepForest, jadeMist, smoothstep(-0.04, 0.18, h));
-    col = mix(col, sunlitHaze, smoothstep(0.14, 0.48, h));
-    col = mix(col, paleCeladon, smoothstep(0.42, 0.92, h));
+    vec3 col = mix(deepForest, jadeMist, smoothstep(-0.06, 0.16, h));
+    col = mix(col, sunlitHaze, smoothstep(0.12, 0.44, h));
+    col = mix(col, paleCeladon, smoothstep(0.38, 0.90, h));
 
-    // Soft filtered morning sun glow breaking gently through upper-right bamboo canopy
-    vec3 sunDir = normalize(vec3(0.42, 0.56, -0.71));
+    // Soft diffused morning sunlight glowing softly through misty upper-right haze
+    vec3 sunDir = normalize(vec3(0.42, 0.52, -0.74));
     float sunDot = max(0.0, dot(dir, sunDir));
-    float sunGlow = pow(sunDot, 6.0) * 0.26 + pow(sunDot, 22.0) * 0.24;
-    col += vec3(0.95, 0.86, 0.62) * sunGlow * (0.88 + uAudioEnergy * 0.12);
+    float sunGlow = pow(sunDot, 4.5) * 0.28 + pow(sunDot, 16.0) * 0.22;
+    col += vec3(0.95, 0.88, 0.66) * sunGlow * (0.9 + uAudioEnergy * 0.12);
 
-    // Subtle drifting horizon mist veil
-    float mist = fbm(vec2(az * 3.0 - uTime * 0.025, h * 6.0 + 1.4));
-    float horizonBand = exp(-pow((h - 0.08) / 0.16, 2.0));
-    col += vec3(0.26, 0.44, 0.32) * horizonBand * (0.16 + mist * 0.18);
+    // Rich dreamcore low-hanging misty veil blurring the distant bamboo horizon seamlessly
+    float mist1 = fbm(vec2(az * 2.6 - uTime * 0.022, h * 5.2 + 1.4));
+    float mist2 = fbm(vec2(az * 5.4 + uTime * 0.014, h * 8.0 + 3.7));
+    float horizonBand = exp(-pow((h - 0.06) / 0.20, 2.0));
+    col += vec3(0.32, 0.50, 0.39) * horizonBand * (0.24 + mist1 * 0.22 + mist2 * 0.10);
 
-    // Strictly clamp below 0.88 so mirror reflections never trigger milky UnrealBloom washout over the shelf!
-    col = min(col, vec3(0.86));
+    // Strictly clamp below 0.86 so mirror reflections never trigger milky UnrealBloom washout over the shelf!
+    col = min(col, vec3(0.84));
     gl_FragColor = vec4(col, uBlend);
-  }
-`;
-
-const PHOTO_HORIZON_VERT = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const PHOTO_HORIZON_FRAG = /* glsl */ `
-  precision highp float;
-  uniform sampler2D uPhotoMap;
-  uniform float uBlend;
-  uniform vec3 uMistTint;
-  varying vec2 vUv;
-
-  void main() {
-    if (uBlend <= 0.002) discard;
-    float tiledX = abs(fract(vUv.x * 1.5) * 2.0 - 1.0);
-    vec2 uv = vec2(clamp(tiledX, 0.01, 0.99), clamp(vUv.y, 0.02, 0.98));
-    vec3 photo = texture2D(uPhotoMap, uv).rgb;
-    vec3 col = mix(photo * 0.62, uMistTint, 0.46);
-    float edgeX = smoothstep(0.0, 0.16, vUv.x) * smoothstep(1.0, 0.84, vUv.x);
-    float edgeY = smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.68, vUv.y);
-    float alpha = edgeX * edgeY * 0.66 * uBlend;
-    if (alpha <= 0.003) discard;
-    gl_FragColor = vec4(min(col, vec3(0.75)), alpha);
   }
 `;
 
@@ -253,7 +225,8 @@ const ZEN_MIRROR_MOSS_FRAG = /* glsl */ `
     float underShelf = smoothstep(3.25, 2.35, sd.x) * smoothstep(1.05, 0.45, sd.y);
     col *= mix(1.0, 0.42, underShelf);
 
-    float fogFactor = smoothstep(12.0, 42.0, dist);
+    // Dreamcore soft atmospheric mist melt (closer fog fade -> hazy, blurry dreamlike distance!)
+    float fogFactor = smoothstep(8.5, 30.0, dist);
     col = mix(col, uFogColor, fogFactor);
 
     // Translucent deep-jade water (alpha ~0.52) so real Reflector reflection reads richly without glare!
@@ -305,7 +278,6 @@ export class KyotoBambooWorld implements IDreamworldScene {
   private tripoHeroGroup = new THREE.Group(); // Lanterns + foreground moss rocks (included in mirror reflection!)
   private tripoForestGroup = new THREE.Group(); // High-poly bamboo clusters (skipped during reflector sub-pass for 60 FPS!)
   private skyMat: THREE.ShaderMaterial;
-  private photoBackdropMat: THREE.ShaderMaterial;
   private mirrorReflector: Reflector;
   private groundMat: THREE.ShaderMaterial;
   private groundMesh: THREE.Mesh;
@@ -352,39 +324,7 @@ export class KyotoBambooWorld implements IDreamworldScene {
     skyDome.renderOrder = -12;
     this.root.add(skyDome);
 
-    // 2. Soft Deep-Distance Photographic Kyoto Bamboo Forest Horizon Ring (gives endless real bamboo depth!)
-    const baseUrl =
-      (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
-    const photoTex = new THREE.TextureLoader().load(`${baseUrl}scenes/kyoto-sunny.jpg`);
-    photoTex.colorSpace = THREE.SRGBColorSpace;
-    photoTex.wrapS = THREE.ClampToEdgeWrapping;
-    photoTex.wrapT = THREE.ClampToEdgeWrapping;
-
-    const arc = Math.PI * 1.45;
-    const cycGeo = new THREE.CylinderGeometry(34, 34, 22, 64, 1, true, Math.PI - arc * 0.5, arc);
-    const uvAttr = cycGeo.attributes.uv;
-    for (let i = 0; i < uvAttr.count; i++) {
-      uvAttr.setX(i, 1.0 - uvAttr.getX(i));
-    }
-    uvAttr.needsUpdate = true;
-    this.photoBackdropMat = new THREE.ShaderMaterial({
-      uniforms: {
-        uPhotoMap: { value: photoTex },
-        uBlend: { value: 0 },
-        uMistTint: { value: new THREE.Color('#1f3b2a') },
-      },
-      vertexShader: PHOTO_HORIZON_VERT,
-      fragmentShader: PHOTO_HORIZON_FRAG,
-      side: THREE.BackSide,
-      transparent: true,
-      depthWrite: false,
-    });
-    const photoRing = new THREE.Mesh(cycGeo, this.photoBackdropMat);
-    photoRing.position.set(0, 8.8, 2.0);
-    photoRing.renderOrder = -9;
-    this.root.add(photoRing);
-
-    // 3. Real-Time Physical Ruriko-in Zen Mirror Pond Reflector (HDR-safe shader: ZERO bloom explosions from any angle!)
+    // 2. Real-Time Physical Ruriko-in Zen Mirror Pond Reflector (HDR-safe shader: ZERO bloom explosions from any angle!)
     const mirrorGeo = new THREE.CircleGeometry(22, 40);
     this.mirrorReflector = new Reflector(mirrorGeo, {
       clipBias: 0.004,
@@ -461,26 +401,26 @@ export class KyotoBambooWorld implements IDreamworldScene {
       this.root.add(beam);
     });
 
-    // 6. Subtle Deep-Background Dawn Mist Ribbons (strictly z < -8.0 so NEVER veiling foreground album covers!)
+    // 6. Layered Hazy Dreamcore Mist Ribbons behind the bamboo corridor (pure ethereal depth, NEVER veiling album covers!)
     const mistTex = createMistCloudTexture();
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const mMat = new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: i % 2 === 0 ? '#8ec4a0' : '#b8dec2',
+        color: i % 2 === 0 ? '#90c8a5' : '#bfe2ca',
         transparent: true,
         opacity: 0,
         depthWrite: false,
       });
-      const w = 8.5 + rnd() * 7.5;
-      const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.36), mMat);
-      const mx = (rnd() - 0.5) * 26.0;
-      mPlane.position.set(mx, 0.9 + rnd() * 2.0, -8.5 - rnd() * 14.0);
+      const w = 11.0 + rnd() * 10.5;
+      const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.44), mMat);
+      const mx = (rnd() - 0.5) * 32.0;
+      mPlane.position.set(mx, 1.4 + rnd() * 3.8, -9.5 - rnd() * 16.0);
       this.mistPlanes.push({
         mesh: mPlane,
         baseX: mx,
-        speed: 0.14 + rnd() * 0.18,
+        speed: 0.12 + rnd() * 0.16,
         phase: rnd() * Math.PI * 2,
-        baseOpacity: 0.085 + rnd() * 0.065,
+        baseOpacity: 0.13 + rnd() * 0.09,
       });
       this.root.add(mPlane);
     }
@@ -744,7 +684,6 @@ export class KyotoBambooWorld implements IDreamworldScene {
     this.skyMat.uniforms.uBlend.value = ease;
     this.skyMat.uniforms.uAudioEnergy.value = e;
 
-    this.photoBackdropMat.uniforms.uBlend.value = ease;
     this.mirrorReflector.visible = qualityScale > 0.7 && ease > 0.32;
 
     this.groundMat.uniforms.uTime.value = elapsed;
