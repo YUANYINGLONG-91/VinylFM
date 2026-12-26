@@ -51,7 +51,8 @@ export function createSafeHdrReflector(
     shader: SAFE_HDR_MIRROR_SHADER,
   });
   reflector.rotation.x = -Math.PI / 2;
-  reflector.position.y = -0.008;
+  reflector.position.y = -0.018;
+  reflector.renderOrder = -4;
   reflector.visible = false;
 
   if (hiddenDuringReflection.length > 0) {

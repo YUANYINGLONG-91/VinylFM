@@ -140,7 +140,7 @@ export const DREAMWORLD_MOODS: Record<Exclude<RoomAmbianceMode, 'custom'>, Dream
     fogFar: 50,
     exposure: 0.98,
     envIntensity: 0.62,
-    keyPos: [-4.2, 6.0, -3.5],
+    keyPos: [4.2, 6.4, -3.8],
     hemiSky: '#b478f6',
     hemiGround: '#080e1e',
     hemiIntensity: 0.34,

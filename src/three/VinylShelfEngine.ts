@@ -6,7 +6,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { createCinematicFinishPass } from './dreamworlds/CinematicFinishPass';
+import { createCinematicFinishPass, createHdrFireflyClampPass } from './dreamworlds/CinematicFinishPass';
 import type {
   AlbumRecord,
   CustomWindowBackground,
@@ -253,6 +253,7 @@ export class VinylShelfEngine {
     });
     this.composer = new EffectComposer(this.renderer, composerRT);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(createHdrFireflyClampPass());
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.24, 0.42, 1.16);
     this.composer.addPass(this.bloomPass);
     this.cinematicFinishPass = createCinematicFinishPass();

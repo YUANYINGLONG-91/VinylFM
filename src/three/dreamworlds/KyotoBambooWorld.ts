@@ -1,5 +1,16 @@
+/**
+ * Kyoto Bamboo Dreamworld (v7.1 — Long-Wind Moso Bamboo Grove × Rurikō-in Mirror Pond × All 4 Tripo Assets):
+ * - Fixes v7.0's "竹林太空了" feedback by surrounding the tranquil Rurikō-in black-jade mirror pond
+ *   with a towering, swaying GPU-instanced Arashiyama Moso bamboo cathedral ported from
+ *   `jbang2004/long-wind` (MIT) + ALL 4 of Kimi's Kyoto Tripo sculpted models:
+ *     - `kyoto-lantern.glb` (2 wet-stone Kasuga garden lanterns with warm flickering flames)
+ *     - `kyoto-moss-rocks.glb` (6 sculpted mossy embankments anchoring the pond shoreline)
+ *     - `kyoto-bamboo-a.glb` & `kyoto-bamboo-b.glb` (4 mid-story sunlit emerald bamboo clusters)
+ * - Keeps v7.0's Hasselblad f/1.4 dawn mist bokeh dome (widened to 4.5 rad for seamless orbits),
+ *   live PMREM emerald-gold reflections, fixed zero-Z-fighting mirror pond with Komorebi dappled
+ *   light, golden diagonal Tyndall sunbeams, 70 spiraling 3D falling bamboo leaves & forest fireflies!
+ */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
   DREAMWORLD_MOODS,
@@ -17,6 +28,7 @@ import {
   smoothstep01,
 } from './DreamworldUtils';
 import { createSafeHdrReflector, loadNormalizedTripoGlb } from './TripoAssetLoader';
+import { LongWindBambooGrove } from './kyoto/LongWindBambooGrove';
 
 const RURIKOIN_MIRROR_VERT = /* glsl */ `
   varying vec3 vWorldPos;
@@ -27,12 +39,6 @@ const RURIKOIN_MIRROR_VERT = /* glsl */ `
   }
 `;
 
-/**
- * Ruriko-in Minimalist Black-Jade Mirror Pond Shader (TeamLab × Japanese Zen Atelier):
- * - Ultra-pure shallow mirror water reflecting the walnut credenza, glowing vacuum tubes,
- *   spinning vinyl & f/1.4 dawn mist sky dome via HDR-safe physical Reflector beneath!
- * - Projects organic swaying Komorebi bamboo-leaf dappled sunlight & delicate ripples across the pond.
- */
 const RURIKOIN_MIRROR_FRAG = /* glsl */ `
   precision highp float;
   uniform float uTime;
@@ -71,7 +77,7 @@ const RURIKOIN_MIRROR_FRAG = /* glsl */ `
     vec2 xz = vWorldPos.xz;
     float dist = length(xz);
 
-    // Subtle organic swaying bamboo-frond shadow & Komorebi dappled golden light projections!
+    // Subtle organic swaying bamboo-frond shadow & Komorebi dappled golden light projections
     vec2 swayUv = xz * 0.34 + vec2(sin(uTime * 0.42 + xz.y * 0.25) * 0.22, cos(uTime * 0.35 + xz.x * 0.2) * 0.16);
     float canopy = fbm(swayUv * 1.9 + vec2(uTime * 0.03, -uTime * 0.02));
     float leafSpeck = fbm(swayUv * 4.4 - vec2(uTime * 0.05, uTime * 0.03));
@@ -82,22 +88,26 @@ const RURIKOIN_MIRROR_FRAG = /* glsl */ `
     float ripple = sin(ringDist * 4.6 - uTime * 1.15 + fbm(xz * 1.1) * 2.0) * 0.5 + 0.5;
     float plinthRing = exp(-pow((ringDist - 4.35) / 0.18, 2.0));
 
-    // Deep lacquered Ruriko-in obsidian-jade water tint
+    // Deep lacquered Rurikō-in obsidian-jade water tint
     vec3 col = vec3(0.022, 0.052, 0.042);
     col += vec3(0.08, 0.16, 0.12) * ripple * 0.08;
     col += vec3(0.42, 0.54, 0.30) * sunDapple * (0.28 + uAudioEnergy * 0.08);
     col += vec3(0.58, 0.78, 0.62) * plinthRing * (0.14 + uAudioEnergy * 0.06);
 
-    // Warm candlelight reflection pool beneath the single sculpted Kasuga stone lantern (5.05, -2.75)
+    // Warm candlelight reflection pools beneath both sculpted Kasuga stone lanterns
     float l1 = exp(-dot(xz - vec2(5.05, -2.75), xz - vec2(5.05, -2.75)) * 0.16);
-    col += vec3(0.95, 0.58, 0.22) * l1 * 0.34;
+    float l2 = exp(-dot(xz - vec2(-5.55, -5.45), xz - vec2(-5.55, -5.45)) * 0.16);
+    col += vec3(0.95, 0.58, 0.22) * (l1 + l2 * 0.85) * 0.36;
 
     // Seamless mist horizon melt into the creamy f/1.4 Kyoto dawn mist dome
-    float fogAmt = smoothstep(11.0, 38.0, dist);
-    col = mix(col, uFogColor, fogAmt * 0.94);
+    float fogAmt = smoothstep(12.0, 36.0, dist);
+    col = mix(col, uFogColor, fogAmt * 0.96);
 
-    // Ultra-translucent near center so the real-time HDR-safe Reflector mirrors the shelf & dawn sky crisply!
-    float alpha = mix(0.36, 0.92, smoothstep(6.0, 22.0, dist)) * smoothstep(48.0, 34.0, dist) * uBlend;
+    // Become 100% opaque by r = 21.5m (strictly inside r = 26m Reflector disc!) so zero circular seam shows
+    float reflectWindow = smoothstep(21.5, 6.2, dist);
+    float baseAlpha = mix(1.0, 0.36, reflectWindow);
+    float outerFade = smoothstep(50.0, 36.0, dist);
+    float alpha = baseAlpha * outerFade * uBlend;
     gl_FragColor = vec4(min(col, vec3(0.76)), alpha);
   }
 `;
@@ -123,7 +133,7 @@ const SUNBEAM_FRAG = /* glsl */ `
     float across = pow(max(0.0, sin(vUv.x * 3.14159265)), 2.8);
     float vertFade = smoothstep(0.0, 0.30, vUv.y) * smoothstep(1.0, 0.48, vUv.y);
     float shimmer = 0.80 + 0.20 * sin(uTime * 0.48 + uSeed * 6.2831 + vUv.x * 4.0);
-    float alpha = across * vertFade * shimmer * (0.095 + uAudioEnergy * 0.03) * uBlend;
+    float alpha = across * vertFade * shimmer * (0.105 + uAudioEnergy * 0.03) * uBlend;
     vec3 col = mix(vec3(0.84, 0.96, 0.74), vec3(1.0, 0.90, 0.64), vUv.y);
     gl_FragColor = vec4(col, alpha);
   }
@@ -139,14 +149,6 @@ interface FallingLeafState {
   scale: number;
 }
 
-/**
- * Kyoto Bamboo Spatial Atelier (v7.0 — A+B Fusion):
- * - Retires bulky plastic bamboo walls in favor of a pure Hasselblad f/1.4 Kyoto dawn mist
- *   360° bokeh dome + real PMREM emerald-gold reflections on walnut & brass!
- * - Foreground: Ultra-pure Ruriko-in black-jade physical mirror water projecting animated swaying
- *   Komorebi bamboo shadows, dark-slate minimalist stepping-stone sanctuary plinth, 70 spiraling 3D
- *   falling bamboo leaves, golden Tyndall sunbeams, and ONE museum-curated wet-stone Kasuga lantern!
- */
 export class KyotoBambooWorld implements IDreamworldScene {
   public readonly id = 'kyoto-sunny' as const;
   public readonly root = new THREE.Group();
@@ -155,12 +157,15 @@ export class KyotoBambooWorld implements IDreamworldScene {
   private mirrorReflector: Reflector;
   private groundMat: THREE.ShaderMaterial;
   private groundMesh: THREE.Mesh;
+  private bambooGrove: LongWindBambooGrove;
   private plinthGroup = new THREE.Group();
-  private heroGroup = new THREE.Group();
+  private lanternGroup = new THREE.Group();
+  private foliageTripoGroup = new THREE.Group();
 
+  private windTimeUniform = { value: 0 };
   private sunbeamMats: THREE.ShaderMaterial[] = [];
-  private lanternLight: THREE.PointLight | null = null;
-  private lanternFlameMat: THREE.MeshStandardMaterial | null = null;
+  private lanternLights: THREE.PointLight[] = [];
+  private lanternFlameMats: THREE.MeshStandardMaterial[] = [];
   private mistPlanes: Array<{
     mesh: THREE.Mesh;
     baseX: number;
@@ -179,36 +184,41 @@ export class KyotoBambooWorld implements IDreamworldScene {
   private sporeBasePos: Float32Array;
   private totalSporeCount = 110;
 
-  private lanternReady = false;
+  private tripoReady = false;
   private disposed = false;
 
   constructor() {
-    this.root.name = 'dreamworld-kyoto-spatial-atelier-v70';
+    this.root.name = 'dreamworld-kyoto-bamboo-v71';
     this.root.visible = false;
 
     const rnd = createSeededRandom(20261218);
 
-    // 1. Hasselblad 50mm f/1.4 Kyoto Arashiyama Morning Mist Bokeh Dome + PMREM Source
+    // 1. Wide-Span Hasselblad 50mm f/1.4 Kyoto Arashiyama Morning Mist Bokeh Dome + PMREM Source
     this.bokehDome = new CinematicBokehDome({
       envFileName: 'env-kyoto-bokeh.jpg',
-      blurRadius: 0.010,
-      exposure: 0.86,
-      horizonShift: -0.015,
-      hemiSpan: 2.85,
+      blurRadius: 0.0085,
+      exposure: 0.88,
+      horizonShift: -0.045,
+      hemiSpan: 4.5,
       vertSpan: 1.55,
       zenithColor: '#223b34',
       mistColor: '#254236',
-      mistStrength: 0.22,
+      mistStrength: 0.24,
       accentGlow: '#f6dfa4',
     });
     this.root.add(this.bokehDome.mesh);
 
-    // 2. Real-Time HDR-Safe Ruriko-in Mirror Pond Reflector (y = -0.008)
-    this.mirrorReflector = createSafeHdrReflector(new THREE.CircleGeometry(24, 48), 0x5d8270, [], 512);
+    // 2. Real-Time HDR-Safe Rurikō-in Mirror Pond Reflector (skips heavy Tripo foliage in mirror sub-pass for 60 FPS!)
+    this.mirrorReflector = createSafeHdrReflector(
+      new THREE.CircleGeometry(26, 56),
+      0x5d8270,
+      [this.foliageTripoGroup],
+      384
+    );
     this.root.add(this.mirrorReflector);
 
-    // 3. Translucent Ruriko-in Black-Jade Water Overlay with Projected Swaying Bamboo Komorebi Light
-    const groundGeo = new THREE.PlaneGeometry(96, 96, 1, 1);
+    // 3. Translucent Rurikō-in Black-Jade Water Overlay (y = -0.001, depthWrite = false, polygonOffset)
+    const groundGeo = new THREE.PlaneGeometry(108, 108, 1, 1);
     groundGeo.rotateX(-Math.PI / 2);
     this.groundMat = new THREE.ShaderMaterial({
       uniforms: {
@@ -220,17 +230,25 @@ export class KyotoBambooWorld implements IDreamworldScene {
       vertexShader: RURIKOIN_MIRROR_VERT,
       fragmentShader: RURIKOIN_MIRROR_FRAG,
       transparent: true,
-      depthWrite: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
     this.groundMesh = new THREE.Mesh(groundGeo, this.groundMat);
-    this.groundMesh.position.y = -0.003;
+    this.groundMesh.position.y = -0.001;
+    this.groundMesh.renderOrder = -3;
     this.root.add(this.groundMesh);
 
-    // 4. Minimalist Honed Black-Slate Zen Sanctuary Plinth cradling the walnut credenza
-    this.buildZenStonePlinth();
-    this.root.add(this.plinthGroup, this.heroGroup);
+    // 4. GPU-Instanced Towering Swaying Moso Bamboo Cathedral (Long-Wind MIT port)
+    this.bambooGrove = new LongWindBambooGrove();
+    this.root.add(this.bambooGrove.group);
 
-    // 5. Delicate Golden Diagonal Komorebi Tyndall Sunbeams slanting from upper right
+    // 5. Minimalist Honed Black-Slate Zen Sanctuary Plinth + All 4 Curated Tripo Kyoto Assets
+    this.buildZenStonePlinth();
+    this.root.add(this.plinthGroup, this.lanternGroup, this.foliageTripoGroup);
+
+    // 6. Delicate Golden Diagonal Komorebi Tyndall Sunbeams slanting through the bamboo canopy
     const beamSpecs: Array<[number, number, number, number, number, number]> = [
       [5.4, 6.8, -8.5, 2.8, 14.5, -0.36],
       [2.2, 7.2, -14.0, 3.4, 15.5, -0.34],
@@ -254,11 +272,12 @@ export class KyotoBambooWorld implements IDreamworldScene {
       const beam = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), bMat);
       beam.position.set(bx, by, bz);
       beam.rotation.set(0.12, 0.08, rotZ);
+      beam.renderOrder = -1;
       this.sunbeamMats.push(bMat);
       this.root.add(beam);
     });
 
-    // 6. Soft Low Celadon Water-Mist Ribbons drifting gently above the far mirror pond
+    // 7. Soft Low Celadon Water-Mist Ribbons drifting gently above the far mirror pond
     const mistTex = createMistCloudTexture();
     for (let i = 0; i < 8; i++) {
       const mMat = new THREE.MeshBasicMaterial({
@@ -270,19 +289,20 @@ export class KyotoBambooWorld implements IDreamworldScene {
       });
       const w = 14.0 + rnd() * 12.0;
       const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.34), mMat);
-      const mx = (rnd() - 0.5) * 34.0;
+      const mx = (rnd() - 0.5) * 32.0;
       mPlane.position.set(mx, 0.8 + rnd() * 2.4, -12.0 - rnd() * 18.0);
+      mPlane.renderOrder = -2;
       this.mistPlanes.push({
         mesh: mPlane,
         baseX: mx,
         speed: 0.08 + rnd() * 0.12,
         phase: rnd() * Math.PI * 2,
-        baseOpacity: 0.10 + rnd() * 0.06,
+        baseOpacity: 0.09 + rnd() * 0.05,
       });
       this.root.add(mPlane);
     }
 
-    // 7. 70 Spiraling 3D Falling Bamboo Leaves fluttering gently across the golden beams
+    // 8. 70 Spiraling 3D Falling Bamboo Leaves fluttering gently across the golden beams
     const leafShape = new THREE.Shape();
     leafShape.moveTo(0, 0);
     leafShape.quadraticCurveTo(0.042, 0.11, 0, 0.25);
@@ -312,7 +332,7 @@ export class KyotoBambooWorld implements IDreamworldScene {
     }
     this.root.add(this.leafInst);
 
-    // 8. Delicate Golden Forest Fireflies & Sunlit Pollen Motes
+    // 9. Delicate Golden Forest Fireflies & Sunlit Pollen Motes
     const sporePos = new Float32Array(this.totalSporeCount * 3);
     this.sporeBasePos = new Float32Array(this.totalSporeCount * 3);
     for (let i = 0; i < this.totalSporeCount; i++) {
@@ -341,37 +361,34 @@ export class KyotoBambooWorld implements IDreamworldScene {
       blending: THREE.AdditiveBlending,
     });
     this.sporePoints = new THREE.Points(sporeGeo, this.sporeMat);
+    this.sporePoints.renderOrder = 3;
     this.root.add(this.sporePoints);
 
-    // 9. Stage ONE Museum-Curated Dark Wet-Stone Kasuga Lantern beside the right edge of the pond
-    void this.loadHeroLantern();
+    // 10. Reuse ALL 4 Curated Tripo Kyoto Assets (Lanterns + Moss Embankments + Mid-Story Bamboo Clusters)
+    void this.loadKyotoTripoEnsemble();
   }
 
   private buildZenStonePlinth(): void {
-    const slateMat = new THREE.MeshStandardMaterial({
-      color: '#171c19',
-      roughness: 0.36,
-      metalness: 0.14,
-      envMapIntensity: 0.85,
-    });
-    const slab = new THREE.Mesh(new RoundedBoxGeometry(8.5, 0.09, 3.1, 3, 0.03), slateMat);
-    slab.position.set(0, -0.048, 0.05);
-    slab.receiveShadow = true;
-    this.plinthGroup.add(slab);
-
-    this.plinthGroup.add(createContactShadowDisk(8.2, 3.1, 0.64));
+    // Soft feathered contact shadow grounding credenza & speakers seamlessly over the Rurikō-in mirror pond
+    this.plinthGroup.add(createContactShadowDisk(8.2, 3.1, 0.70));
   }
 
-  private async loadHeroLantern(): Promise<void> {
+  private async loadKyotoTripoEnsemble(): Promise<void> {
     try {
-      const lanternAsset = await loadNormalizedTripoGlb('kyoto-lantern.glb');
+      const [lanternAsset, mossAsset, bambooA, bambooB] = await Promise.all([
+        loadNormalizedTripoGlb('kyoto-lantern.glb'),
+        loadNormalizedTripoGlb('kyoto-moss-rocks.glb'),
+        loadNormalizedTripoGlb('kyoto-bamboo-a.glb'),
+        loadNormalizedTripoGlb('kyoto-bamboo-b.glb'),
+      ]);
       if (this.disposed) return;
 
+      // 1. Two Sculpted Wet-Stone Kasuga Lanterns framing the mirror pond asymmetrically
       const lanternMat = lanternAsset.material.clone();
       lanternMat.roughness = 0.72;
       lanternMat.envMapIntensity = 0.55;
       attachDreamcoreAtmosphere(lanternMat, {
-        fogColor: '#224034',
+        fogColor: '#254236',
         fogDensity: 0.024,
         heightFogY: 1.8,
         heightFogStrength: 0.34,
@@ -383,52 +400,148 @@ export class KyotoBambooWorld implements IDreamworldScene {
         albedoScale: 0.76,
       });
 
-      const lGroup = new THREE.Group();
-      const h = 2.38;
-      lGroup.position.set(5.05, -0.04, -2.75);
-      lGroup.rotation.y = -0.38;
-
-      // Dark wet basalt stepping-stone pedestal beneath the lantern
-      const ped = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.68, 0.78, 0.16, 32),
-        new THREE.MeshStandardMaterial({ color: '#171d1a', roughness: 0.45, metalness: 0.12 })
-      );
-      ped.position.y = 0.02;
-      lGroup.add(ped);
-
-      const mesh = new THREE.Mesh(lanternAsset.geometry, lanternMat);
-      mesh.scale.setScalar(h);
-      mesh.position.y = 0.06;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      lGroup.add(mesh);
-
-      const flameY = h * 0.625 + 0.06;
-      this.lanternFlameMat = new THREE.MeshStandardMaterial({
-        color: '#fff4d4',
-        emissive: '#ff9628',
-        emissiveIntensity: 2.5,
-        roughness: 0.24,
+      const pedMat = new THREE.MeshStandardMaterial({
+        color: '#171d1a',
+        roughness: 0.45,
+        metalness: 0.12,
       });
-      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), this.lanternFlameMat);
-      flame.scale.set(0.85, 1.35, 0.85);
-      flame.position.set(0, flameY, 0);
-      lGroup.add(flame);
+      const lanternSpecs: Array<{ x: number; z: number; h: number; rotY: number; lightPower: number }> = [
+        { x: 5.05, z: -2.75, h: 2.38, rotY: -0.38, lightPower: 2.4 },
+        { x: -5.55, z: -5.45, h: 2.24, rotY: 0.52, lightPower: 2.0 },
+      ];
 
-      this.lanternLight = new THREE.PointLight('#ff9d3b', 0, 10.0, 1.5);
-      this.lanternLight.position.set(0, flameY + 0.03, 0.05);
-      lGroup.add(this.lanternLight);
+      for (const spec of lanternSpecs) {
+        const lGroup = new THREE.Group();
+        lGroup.position.set(spec.x, -0.04, spec.z);
+        lGroup.rotation.y = spec.rotY;
 
-      this.heroGroup.add(lGroup);
-      this.lanternReady = true;
+        const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.76, 0.16, 28), pedMat);
+        ped.position.y = 0.02;
+        lGroup.add(ped);
+
+        const mesh = new THREE.Mesh(lanternAsset.geometry, lanternMat);
+        mesh.scale.setScalar(spec.h);
+        mesh.position.y = 0.06;
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        lGroup.add(mesh);
+
+        const flameY = spec.h * 0.625 + 0.06;
+        const flameMat = new THREE.MeshStandardMaterial({
+          color: '#fff4d4',
+          emissive: '#ff9628',
+          emissiveIntensity: 2.5,
+          roughness: 0.24,
+        });
+        this.lanternFlameMats.push(flameMat);
+
+        const flame = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 12), flameMat);
+        flame.scale.set(0.85, 1.35, 0.85);
+        flame.position.set(0, flameY, 0);
+        lGroup.add(flame);
+
+        const light = new THREE.PointLight('#ff9d3b', 0, 10.5, 1.5);
+        light.position.set(0, flameY + 0.03, 0.05);
+        light.userData.baseIntensity = spec.lightPower;
+        lGroup.add(light);
+        this.lanternLights.push(light);
+
+        this.lanternGroup.add(lGroup);
+      }
+
+      // 2. Sculpted Mossy Stones & Ferns (`kyoto-moss-rocks.glb`) grounding left & right pond shorelines
+      const mossMat = mossAsset.material.clone();
+      mossMat.roughness = 0.82;
+      mossMat.envMapIntensity = 0.50;
+      attachDreamcoreAtmosphere(mossMat, {
+        fogColor: '#254236',
+        fogDensity: 0.028,
+        heightFogY: 1.6,
+        heightFogStrength: 0.36,
+        sunDir: [0.42, 0.48, -0.77],
+        sunGlowColor: '#ffe4a8',
+        sunGlowStrength: 0.34,
+        rimColor: '#9ce6a6',
+        rimStrength: 0.24,
+        sssColor: '#76d868',
+        sssStrength: 0.18,
+        albedoScale: 0.78,
+      });
+
+      const mossSpecs: Array<[number, number, number, number, number, number]> = [
+        [-6.10, -2.35, 2.25, 1.25, 2.10, 0.42],
+        [6.15, -3.45, 2.30, 1.20, 2.15, -0.68],
+        [-6.95, -7.25, 2.65, 1.45, 2.40, 1.55],
+        [6.85, -7.65, 2.70, 1.40, 2.45, -1.82],
+      ];
+      for (const [mx, mz, sx, sy, sz, rotY] of mossSpecs) {
+        const rm = new THREE.Mesh(mossAsset.geometry, mossMat);
+        rm.position.set(mx, -0.07, mz);
+        rm.scale.set(sx, sy, sz);
+        rm.rotation.y = rotY;
+        this.foliageTripoGroup.add(rm);
+      }
+
+      // 3. Lower/Mid-Story Sculpted Tripo Bamboo Clusters (`kyoto-bamboo-a/b.glb`) nestled inside the mossy banks
+      //    Adds rich sculptural foliage base beneath the towering Long-Wind bamboo cathedral!
+      const makeTripoBambooMat = (base: THREE.MeshStandardMaterial) => {
+        const m = base.clone();
+        m.roughness = 0.62;
+        m.envMapIntensity = 0.52;
+        attachDreamcoreAtmosphere(m, {
+          fogColor: '#254236',
+          fogDensity: 0.029,
+          heightFogY: 2.2,
+          heightFogStrength: 0.40,
+          sunDir: [0.42, 0.48, -0.77],
+          sunGlowColor: '#ffe4a8',
+          sunGlowStrength: 0.36,
+          rimColor: '#a8f29e',
+          rimStrength: 0.28,
+          sssColor: '#88ee74',
+          sssStrength: 0.32,
+          albedoScale: 0.72,
+          windTimeUniform: this.windTimeUniform,
+          windAmp: 0.022,
+        });
+        return m;
+      };
+      const bamMatA = makeTripoBambooMat(bambooA.material);
+      const bamMatB = makeTripoBambooMat(bambooB.material);
+
+      const bamSpecsA: Array<[number, number, number, number]> = [
+        [-7.85, -4.65, 6.8, 0.48],
+        [8.15, -5.20, 7.1, -0.72],
+      ];
+      const bamSpecsB: Array<[number, number, number, number]> = [
+        [-8.65, -1.65, 6.2, -0.95],
+        [7.75, -9.80, 7.5, 1.24],
+      ];
+
+      for (const [bx, bz, h, rotY] of bamSpecsA) {
+        const m = new THREE.Mesh(bambooA.geometry, bamMatA);
+        m.position.set(bx, -0.08, bz);
+        m.scale.set(h * 0.92, h, h * 0.92);
+        m.rotation.y = rotY;
+        this.foliageTripoGroup.add(m);
+      }
+      for (const [bx, bz, h, rotY] of bamSpecsB) {
+        const m = new THREE.Mesh(bambooB.geometry, bamMatB);
+        m.position.set(bx, -0.08, bz);
+        m.scale.set(h * 0.92, h, h * 0.92);
+        m.rotation.y = rotY;
+        this.foliageTripoGroup.add(m);
+      }
+
+      this.tripoReady = true;
     } catch (err) {
-      console.error('[KyotoBambooWorld] Failed to load hero lantern:', err);
-      this.lanternReady = true;
+      console.error('[KyotoBambooWorld] Failed to load Kyoto Tripo ensemble:', err);
+      this.tripoReady = true;
     }
   }
 
   public isReady(): boolean {
-    return this.bokehDome.isLoaded && this.lanternReady;
+    return this.bokehDome.isLoaded && this.tripoReady;
   }
 
   public getEnvironmentTexture(): THREE.Texture | null {
@@ -453,13 +566,20 @@ export class KyotoBambooWorld implements IDreamworldScene {
     this.groundMat.uniforms.uTime.value = elapsed;
     this.groundMat.uniforms.uBlend.value = ease;
     this.groundMat.uniforms.uAudioEnergy.value = e;
-    this.groundMesh.position.y = THREE.MathUtils.lerp(-0.04, -0.003, ease);
+    this.groundMesh.position.y = THREE.MathUtils.lerp(-0.016, -0.001, ease);
 
-    const riseY = THREE.MathUtils.lerp(-0.5, 0.0, ease);
+    const riseY = THREE.MathUtils.lerp(-0.55, 0.0, ease);
+    this.bambooGrove.group.position.y = riseY;
+    this.bambooGrove.group.visible = ease > 0.04;
+    this.bambooGrove.update(elapsed);
+
+    this.windTimeUniform.value = elapsed;
     this.plinthGroup.position.y = riseY;
     this.plinthGroup.visible = ease > 0.04;
-    this.heroGroup.position.y = riseY;
-    this.heroGroup.visible = ease > 0.05;
+    this.lanternGroup.position.y = riseY;
+    this.lanternGroup.visible = ease > 0.05;
+    this.foliageTripoGroup.position.y = riseY;
+    this.foliageTripoGroup.visible = ease > 0.05;
 
     for (const bm of this.sunbeamMats) {
       bm.uniforms.uTime.value = elapsed;
@@ -467,11 +587,14 @@ export class KyotoBambooWorld implements IDreamworldScene {
       bm.uniforms.uAudioEnergy.value = e;
     }
 
-    if (this.lanternLight && this.lanternFlameMat) {
-      const flicker = 1.0 + Math.sin(elapsed * 5.8) * 0.07 + Math.cos(elapsed * 10.6) * 0.05;
-      this.lanternLight.intensity = 2.4 * ease * flicker;
-      this.lanternFlameMat.emissiveIntensity = (2.4 + Math.sin(elapsed * 5.2) * 0.22) * ease;
-    }
+    this.lanternLights.forEach((light, i) => {
+      const base = (light.userData.baseIntensity as number) || 2.2;
+      const flicker = 1.0 + Math.sin(elapsed * 5.8 + i * 2.1) * 0.07 + Math.cos(elapsed * 10.6 + i) * 0.05;
+      light.intensity = base * ease * flicker;
+    });
+    this.lanternFlameMats.forEach((mat, i) => {
+      mat.emissiveIntensity = (2.4 + Math.sin(elapsed * 5.2 + i * 1.9) * 0.22) * ease;
+    });
 
     for (const m of this.mistPlanes) {
       m.mesh.position.x = m.baseX + Math.sin(elapsed * m.speed + m.phase) * 2.4;
@@ -523,6 +646,7 @@ export class KyotoBambooWorld implements IDreamworldScene {
     this.disposed = true;
     this.bokehDome.dispose();
     this.mirrorReflector.dispose();
+    this.bambooGrove.dispose();
     disposeSubtree(this.root);
   }
 }

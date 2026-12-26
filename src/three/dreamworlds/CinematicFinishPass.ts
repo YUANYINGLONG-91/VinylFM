@@ -73,3 +73,48 @@ export const CINEMATIC_FINISH_SHADER = {
 export function createCinematicFinishPass(): ShaderPass {
   return new ShaderPass(CINEMATIC_FINISH_SHADER);
 }
+
+/**
+ * Pre-Bloom HDR Firefly & NaN/Inf Sanitizer Pass:
+ * Runs in HDR linear space immediately after RenderPass and BEFORE UnrealBloomPass.
+ * Neutralizes any single-pixel NaN/Inf or extreme GGX specular firefly spike (> 2.6)
+ * so UnrealBloomPass's 5-level blur pyramid can NEVER blow up a single pixel into
+ * a giant glowing white square block on glossy covers, vinyl grooves, or tube glass!
+ */
+export const HDR_FIREFLY_CLAMP_SHADER = {
+  name: 'VinylFMHdrFireflyClampShader',
+  uniforms: {
+    tDiffuse: { value: null },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    precision highp float;
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+
+    float sanitize(float x) {
+      return (x >= 0.0 && x < 10000.0) ? x : 0.0;
+    }
+
+    void main() {
+      vec4 base = texture2D(tDiffuse, vUv);
+      vec3 c = vec3(sanitize(base.r), sanitize(base.g), sanitize(base.b));
+      float peak = max(c.r, max(c.g, c.b));
+      if (peak > 2.6) {
+        float compressed = 2.6 + (peak - 2.6) / (1.0 + (peak - 2.6) * 1.25);
+        c *= min(compressed, 3.35) / peak;
+      }
+      gl_FragColor = vec4(c, base.a);
+    }
+  `,
+};
+
+export function createHdrFireflyClampPass(): ShaderPass {
+  return new ShaderPass(HDR_FIREFLY_CLAMP_SHADER);
+}

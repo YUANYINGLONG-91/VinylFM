@@ -71,7 +71,7 @@ const BOKEH_DOME_FRAG = /* glsl */ `
   varying vec3  vWorldDir;
 
   vec3 samplePano(vec2 uv) {
-    // Mirrored horizontal wrap keeps rear blind spot seamless if user orbits deeply
+    // Mirrored horizontal wrap keeps rear blind spot continuous if user orbits deeply
     float uMir = 1.0 - abs(mod(uv.x, 2.0) - 1.0);
     float vClamp = clamp(uv.y, 0.015, 0.985);
     return texture2D(uEnvMap, vec2(clamp(uMir, 0.008, 0.992), vClamp)).rgb;
@@ -89,6 +89,7 @@ const BOKEH_DOME_FRAG = /* glsl */ `
     // Natural 1:1 cinema projection across front viewing hemisphere (hero center = u 0.5, horizon = v 0.5)
     float u = 0.5 + az / uHemiSpan;
     float v = 0.5 + (elev - uHorizonShift) / uVertSpan;
+    vec3 skyFallback = mix(uMistColor, uZenithColor, smoothstep(0.0, 0.65, max(0.0, dir.y)));
 
     vec3 col;
     if (uHasMap > 0.5) {
@@ -96,6 +97,11 @@ const BOKEH_DOME_FRAG = /* glsl */ `
       vec3 sumCol = vec3(0.0);
       float sumW = 0.0;
       vec2 aspect = vec2(0.5625, 1.0); // 16:9 optical circular bokeh disc aspect
+
+      // Soften extreme rear seam if orbit ever approaches the panorama wrap boundary (|u - 0.5| > 0.45)
+      float edgeDist = abs(u - 0.5);
+      float edgeBlurBoost = 1.0 + smoothstep(0.42, 0.52, edgeDist) * 1.4;
+      float effBlur = uBlurRadius * edgeBlurBoost;
 
       vec3 c0 = samplePano(baseUv);
       sumCol += c0 * 1.1;
@@ -105,7 +111,7 @@ const BOKEH_DOME_FRAG = /* glsl */ `
       const float GOLDEN = 2.39996323;
       for (int i = 1; i <= 12; i++) {
         float fi = float(i);
-        float rad = sqrt(fi / 12.0) * uBlurRadius;
+        float rad = sqrt(fi / 12.0) * effBlur;
         float ang = fi * GOLDEN;
         vec2 off = vec2(cos(ang), sin(ang)) * rad * aspect;
         vec3 s = samplePano(baseUv + off);
@@ -116,11 +122,15 @@ const BOKEH_DOME_FRAG = /* glsl */ `
       }
       col = (sumCol / max(sumW, 0.001)) * uExposure;
 
+      // Dissolve extreme rear mirror-wrap seam into velvety sky twilight so no V-crease ever appears
+      float rearVeil = smoothstep(0.46, 0.56, edgeDist);
+      col = mix(col, skyFallback, rearVeil * 0.72);
+
       // Smoothly blend top pole into deep natural zenith color so zenith never pinches
       float topFade = smoothstep(0.84, 1.04, v);
       col = mix(col, uZenithColor, topFade);
     } else {
-      col = mix(uMistColor, uZenithColor, smoothstep(0.0, 0.65, max(0.0, dir.y)));
+      col = skyFallback;
     }
 
     // Velvety atmospheric horizon mist veil seamlessly uniting 3D water/mirror ground & sky!

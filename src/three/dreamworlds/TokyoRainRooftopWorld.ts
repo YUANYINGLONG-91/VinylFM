@@ -183,7 +183,7 @@ export class TokyoRainRooftopWorld implements IDreamworldScene {
       blurRadius: 0.017,
       exposure: 0.90,
       horizonShift: -0.055,
-      hemiSpan: 2.85,
+      hemiSpan: 4.5,
       vertSpan: 1.55,
       zenithColor: '#0a1426',
       mistColor: '#121d30',
@@ -213,10 +213,14 @@ export class TokyoRainRooftopWorld implements IDreamworldScene {
       vertexShader: WET_ROOFTOP_VERT,
       fragmentShader: WET_ROOFTOP_FRAG,
       transparent: true,
-      depthWrite: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
     this.rooftopMesh = new THREE.Mesh(deckGeo, this.rooftopMat);
-    this.rooftopMesh.position.y = -0.003;
+    this.rooftopMesh.position.y = -0.001;
+    this.rooftopMesh.renderOrder = -3;
     this.root.add(this.rooftopMesh);
 
     // 4. Minimalist Luxury Penthouse Glass Infinity Balustrade + Contact Shadow
@@ -237,6 +241,7 @@ export class TokyoRainRooftopWorld implements IDreamworldScene {
       const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.34), mMat);
       const mx = (rnd() - 0.5) * 38.0;
       mPlane.position.set(mx, 0.2 + rnd() * 3.6, -10.5 - rnd() * 18.0);
+      mPlane.renderOrder = -2;
       this.mistPlanes.push({
         mesh: mPlane,
         baseX: mx,
@@ -425,7 +430,7 @@ export class TokyoRainRooftopWorld implements IDreamworldScene {
     this.rooftopMat.uniforms.uTime.value = elapsed;
     this.rooftopMat.uniforms.uBlend.value = ease;
     this.rooftopMat.uniforms.uAudioEnergy.value = e;
-    this.rooftopMesh.position.y = THREE.MathUtils.lerp(-0.04, -0.003, ease);
+    this.rooftopMesh.position.y = THREE.MathUtils.lerp(-0.016, -0.001, ease);
 
     const riseY = THREE.MathUtils.lerp(-0.5, 0.0, ease);
     this.terraceGroup.position.y = riseY;
