@@ -11,12 +11,12 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-d8a249?style=for-the-badge)](./LICENSE)
 
 [![Three.js](https://img.shields.io/badge/Three.js-0.176-000000?style=flat-square&logo=threedotjs)](https://threejs.org/)
-[![GLSL Shaders](https://img.shields.io/badge/GLSL-空间歌词%20%2B%20玻璃雨滴-e09f3e?style=flat-square)](https://threejs.org/)
+[![GLSL Shaders](https://img.shields.io/badge/GLSL-3D%20梦境空间%20%2B%20空间歌词-e09f3e?style=flat-square)](https://threejs.org/)
 [![Electron](https://img.shields.io/badge/Electron-Desktop-47848F?style=flat-square&logo=electron)](https://www.electronjs.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 
-*基于 Three.js + GLSL + Electron 打造的私人 3D 黑胶唱片机与沉浸式 Hi-Fi 听音室。把你的歌单与专辑陈列在精致的胡桃木 3D 唱片架上，落针播放即升起居中巨幅旋转黑胶大舞台与光感 3D 悬浮歌词，浏览时可眺望五大实拍全景动态窗景，支持桌面端直接扫码登录网易云音乐、QQ 音乐，以及 Spotify 与本地无损曲库。*
+*基于 Three.js + GLSL + Electron 打造的私人 3D 黑胶唱片机与沉浸式 Hi-Fi 听音室。选碟浏览时置身精致的胡桃木窗景听音屋；落针播放瞬间，墙面与地板无缝消融，整座唱片柜、唱机与胆机直接步入与当前窗外风景同源的 **360° 3D 沉浸梦境空间**，伴随巨幅旋转黑胶、5 层光学空间悬浮歌词与实时实景 PMREM 反射，并支持桌面端直连网易云音乐、QQ 音乐、Spotify 与本地无损曲库。*
 
 ### 快速访问
 - **在线网页版（GitHub Pages）**：https://yuanyinglong-91.github.io/VinylFM/
@@ -24,7 +24,7 @@
 
 <br />
 
-<img src="./docs/assets/vinyl-stage-v5.png" alt="VinylFM 3D 旋转黑胶舞台与空间悬浮歌词" width="100%" />
+<img src="./docs/assets/dreamworld-malibu.png" alt="VinylFM 3D 沉浸梦境空间、WaterThreeJS 实时海浪与悬浮歌词" width="100%" />
 
 </div>
 
@@ -38,9 +38,17 @@
 - **实体黑胶把玩手感**：点击任意唱片即可抽出端详封面、滑动抽出内袋中的 180g 黑胶/彩胶盘片，或翻转查看背面曲目单；检视时轻点右键即可放回原槽位且不打断当前播放。
 - **歌单单曲真实封面联动**：播放任意歌单内的歌曲时，旋转黑胶盘面、唱机旁展示架与底部播放栏都会实时呈现当前播放单曲自己的真实专辑封面，而架子上的歌单实体封套稳稳保留原封面不动。
 
-### 2. 播放态 3D 旋转黑胶大舞台 & 光感空间悬浮歌词
-- **丝滑升镜黑胶舞台**：开始播放后，镜头平滑拉高拉远至开阔星尘视野，后墙与窗景柔和过渡为随封面主色调呼吸的深曜石夜空；画面中央升起 192 段高精度 3D 旋转黑胶唱盘（中央嵌入 64% 直径高清单曲圆封面，搭配黄铜细边、频闪测速点阵、节奏微光共振环与铬银 S 形唱臂），同时下方整座胡桃木唱片架始终明亮清晰，随时可直接点选换碟。
-- **5 层光学 3D 空间悬浮歌词**：弧形宽银幕 3D 歌词直接悬浮在旋转黑胶封面正前方，集成贴合字形的羽化暗影防遮挡层、4 阶高斯与 8 向径向光学辉光、演唱锋面逐字 3D 波浪浮起与棱镜色散微光、双道斜向日光扫光、逐字追踪的电影级水平镜头光斑、前后行真实高斯光学景深虚化，以及 420 颗流动 3D 星河微粒与柔焦大气光斑。
+### 2. 3D 沉浸梦境空间、旋转黑胶大舞台 & 光感空间悬浮歌词
+- **选碟听音屋 ↔ 播放态 360° 梦境空间无缝变换**：浏览、抽碟检视与暂停时始终停留在温馨的胡桃木窗景听音室内；点击播放瞬间，室内墙面、窗框与地板平滑消融，仅保留核心胡桃木唱片柜、黑胶唱机、发光真空管胆机、辉光管时钟、手冲咖啡与监听音箱，直接置身于与当前窗外景色完全对应的 **360° 3D 梦境空间**（并可在界面内一键切回经典深曜石舞台）。
+- **5+1 套专属定制 3D 梦境世界**：
+  - **马里布海滨日落**：移植 `WaterThreeJS` 实时 3D 频谱 Gerstner 海浪着色器，呈现落日碎金反光、浪峰次表面透光、海面薄雾与暗玄武岩黄铜浮岛甲板。
+  - **京都岚山晴日竹林**：融合 `Long Wind` GPU 实例化摇曳毛竹穹顶、琉璃光院黑玉镜池（实时倒影 + 摇曳竹影斑驳木漏日）、金色丁达尔光柱、70 片飘旋 3D 竹叶、岸边青苔礁石与双座春日石灯笼。
+  - **赛博 NEON//DISTRICT 霓虹雨巷**：融合 `NEON//DISTRICT` 九龙赛博高楼立面、**真实 3D 视差室内房间着色器**、繁体/日文竖排霓虹招牌、滚动矩阵 LED 走马灯、故障全息广告屏、高空悬垂电缆、雨湿街角亭与雨滴涟漪镜面街道，更有移植自 `threejs-neon-street` 的**双尾发光全息游动锦鲤**伴尾鳍星火穿梭雨雾。
+  - **北欧雪夜 360° 极光峡湾**：无极缝 360° 体积极光穹顶（任意角度自由拖拽 0 裁剪、0 折痕），倒映于幽蓝冰川镜面之上，搭配雕花雪顶北欧路灯、覆雪峡湾礁石、薄雾远岸云杉剪影与晶莹飘雪。
+  - **东京雨夜天台**：雨湿花岗岩天台积水涟漪镜面、无框全景玻璃护栏与暖金灯带、暗青铜庭院柱灯、斜织午夜银雨，以及 50mm f/1.4 电影柔焦东京塔夜景。
+  - **自定义媒体梦境圣殿**：将你导入的本地图片或 `.mp4/.webm` 动态视频延展为 360° 镜水环绕空间。
+- **电影级物理光影管线**：每个梦境世界都会实时烘焙 **PMREM HDRI 实景反射探针** 映射到胡桃木、黄铜与黑胶纹路上，叠加 50mm f/1.4 螺旋散景天球、Pre-Bloom HDR 高光防溢保护与 35mm 电影颗粒暗角调色。
+- **巨幅旋转黑胶与 5 层光学空间歌词**：唱片架上方升起 192 段高精度 3D 旋转黑胶唱盘（中央嵌入 64% 直径高清单曲圆封面，搭配黄铜细边、频闪测速点阵、节奏微光共振环与铬银 S 形唱臂）；正前方悬浮 5 层光学 3D 歌词，集成羽化防遮挡暗影、4 阶高斯与 8 向径向辉光、逐字 3D 波浪浮起与棱镜微光、电影级水平镜头光斑、前后行光学景深虚化以及流动 3D 星河微粒。
 - **全能歌词工坊（自由定制）**：从底部播放栏即可呼出 4 分区毛玻璃「歌词工坊」，内置 **5 套一键大师预设**（星河悬浮 / 璀璨流光 / 液态玻璃 / 赛博故障 / 影院诗意）与 **6 大动效风格**（含水平切片撕裂与 RGB 色差分离的赛博故障特效），自由调节显示行数（`1–7 行`）、4 种双语译文策略、3D 位置/缩放/弧度/景深虚化、主色/高亮色/溢光色三路独立配色、**8 套精选字体或本地 `.ttf/.otf/.woff2` 字体导入**、单曲毫秒级时间轴校准（`±5.0s` 自动记忆）与自定义 `.lrc` 歌词导入。
 - **全曲库歌词与透明桌面悬浮歌词**：支持网易云/QQ 官方双语歌词、本地拖入目录同名 `.lrc` 与 LRCLIB 同步歌词；Electron 桌面端提供始终置顶的透明悬浮桌面歌词窗，实时同步工坊字体与配色，支持微粒星尘电影动效、3D 立体切行、长句自动平滑滚屏、字号/透明度/单双行/对齐调节、窗口位置记忆，以及全局快捷键 `Ctrl+Alt+L` 一键锁定/解锁鼠标穿透。
 
@@ -58,17 +66,25 @@
 
 ## 实机画面展示
 
-| 🌃 东京雨夜爵士公寓（GLSL 玻璃雨滴） | 🌅 马里布海滨日落（实时海浪与暖金光柱） |
+### 播放态 3D 沉浸梦境空间
+
+| 🌅 马里布日落 · WaterThreeJS 3D 实时海浪 | 🌿 京都岚山竹林 · Long-Wind 毛竹林与镜池 |
+| :---: | :---: |
+| <img src="./docs/assets/dreamworld-malibu.png" alt="马里布日落 3D 海浪梦境空间" width="100%" /> | <img src="./docs/assets/dreamworld-kyoto.png" alt="京都岚山竹林梦境空间" width="100%" /> |
+
+| 🌆 赛博 NEON//DISTRICT · 视差室窗与全息锦鲤 | ❄️ 北欧 360° 极光 · 冰川镜面峡湾 |
+| :---: | :---: |
+| <img src="./docs/assets/dreamworld-cyber.png" alt="赛博霓虹雨巷梦境空间" width="100%" /> | <img src="./docs/assets/dreamworld-nordic.png" alt="北欧极光峡湾梦境空间" width="100%" /> |
+
+| 🌃 东京雨夜天台 · f/1.4 柔焦天际线 | ✨ 经典深曜石黑胶舞台 & 空间悬浮歌词 |
+| :---: | :---: |
+| <img src="./docs/assets/dreamworld-tokyo.png" alt="东京雨夜天台梦境空间" width="100%" /> | <img src="./docs/assets/vinyl-stage-v5.png" alt="经典深曜石黑胶舞台与空间悬浮歌词" width="100%" /> |
+
+### 浏览态私人 Hi-Fi 听音室
+
+| 🌃 东京雨夜爵士公寓（GLSL 玻璃雨滴） | 🌅 马里布海滨日落（实时窗景） |
 | :---: | :---: |
 | <img src="./docs/assets/tokyo-rain.png" alt="东京雨夜爵士公寓" width="100%" /> | <img src="./docs/assets/hero-overview.png" alt="马里布海滨日落" width="100%" /> |
-
-| ❄️ 北欧雪夜极光木屋（极光与飘雪） | 🌿 京都晴日庭院（蓝天晴云与翠竹） |
-| :---: | :---: |
-| <img src="./docs/assets/nordic-cabin.png" alt="北欧雪夜极光木屋" width="100%" /> | <img src="./docs/assets/kyoto-sunny.png" alt="京都晴日庭院" width="100%" /> |
-
-| 🌆 赛博霓虹黑胶酒馆（HDR 霓虹夜色） | ✨ 播放态 3D 旋转黑胶舞台 & 空间悬浮歌词 |
-| :---: | :---: |
-| <img src="./docs/assets/neon-bar.png" alt="赛博霓虹黑胶酒馆" width="100%" /> | <img src="./docs/assets/vinyl-stage-v5.png" alt="播放态 3D 旋转黑胶舞台与空间悬浮歌词" width="100%" /> |
 
 | 💿 唱机防尘罩 · 胆机 VU 表 · 辉光管时钟 · 手冲咖啡 | 🖼️ 3D 唱片架杂志分享海报（`1600×1260`） |
 | :---: | :---: |
@@ -80,7 +96,8 @@
 
 | 功能特性 | 在线网页展示 (GitHub Pages) | 桌面客户端 (Win / macOS / Linux) |
 | --- | :---: | :---: |
-| 3D 黑胶听音室、播放态巨幅旋转黑胶舞台与 5 层光学空间歌词 | ✅ | ✅ |
+| 3D 黑胶听音室、**360° 沉浸梦境空间**、巨幅旋转黑胶与 5 层光学歌词 | ✅ | ✅ |
+| 实时 PMREM 实景反射、WaterThreeJS 3D 海浪、赛博视差雨巷与毛竹林 | ✅ | ✅ |
 | 5 大实拍动态窗景 + 自定义视频导入 + GLSL 玻璃雨滴 + HDR Bloom | ✅ | ✅ |
 | 4 轨白噪音混音台 + 防尘罩开合 + 辉光管时钟 + 胆机 VU 表 | ✅ | ✅ |
 | 多页 3D 唱片架 + 全曲库抽屉 + 顶部 3 置顶位 + 单曲真实封面 | ✅ | ✅ |
@@ -125,6 +142,15 @@ npm run desktop:build
 | `检视时点击右键` | 将抽出的唱片放回原位（不打断当前播放） |
 | `Ctrl+Alt+L`（桌面端） | 全局一键锁定 / 解锁桌面悬浮歌词鼠标穿透 |
 | `左键拖拽 / 滚轮` | 360° 自由旋转与缩放 3D 听音室 |
+
+---
+
+## 开源致谢
+
+3D 沉浸梦境空间的着色器与程序化场景技术借鉴并移植自以下 MIT 开源项目：
+- [WaterThreeJS](https://github.com/achrefelouafi/WaterThreeJS) & [NEON//DISTRICT](https://github.com/achrefelouafi/CyberPunkProceduralBuildingsThreeJS)（Achref El Ouafi）
+- [threejs-neon-street](https://github.com/iamtechartist/threejs-neon-street)（全息游动锦鲤）
+- [Long Wind](https://github.com/jbang2004/long-wind)（GPU 实例化毛竹林）
 
 ---
 
