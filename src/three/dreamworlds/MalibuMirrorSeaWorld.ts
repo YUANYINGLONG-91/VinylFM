@@ -6,7 +6,7 @@ import {
   type DreamworldUpdateContext,
   type IDreamworldScene,
 } from './DreamworldTypes';
-import { attachDreamcoreAtmosphere } from './DreamcoreAtmosphere';
+import { CinematicBokehDome, createContactShadowDisk } from './CinematicBokehDome';
 import {
   createMistCloudTexture,
   createSeededRandom,
@@ -14,31 +14,26 @@ import {
   disposeSubtree,
   smoothstep01,
 } from './DreamworldUtils';
-import { loadNormalizedTripoGlb } from './TripoAssetLoader';
 import { WaterThreeJSOcean } from './water/WaterThreeJSOcean';
 
 /**
- * Malibu Sunset Dreamworld (v6.2 — Powered by achrefelouafi/WaterThreeJS MIT):
- * - Real 3D Spectral Gerstner Ocean Waves + 3-cascade detail normals + Beer-Lambert refraction
- *   + backlit wave-crest Subsurface Scattering + GGX molten sunset glints + dynamic layered foam!
- * - Matching WaterThreeJS analytic sunset atmosphere with drifting golden-rimmed cumulus clouds & cirrus.
- * - Minimalist dark-basalt & weathered-teak floating listening sanctuary dock lapped by tidal foam.
- * - Asymmetric cinematic framing: weathered wooden pier lanterns on the left foreground, hazy
- *   backlit headland reef & coastal palms pushed far right so 80% of the horizon showcases living 3D waves!
+ * Malibu Sunset Spatial Atelier (v7.0 — A+B Fusion):
+ * - Background: Hasselblad 65mm f/1.4 seamless twilight Pacific bokeh horizon (`env-malibu-bokeh.jpg`)
+ *   powering real-time PMREM physical sunset reflections across walnut, brass & spinning vinyl!
+ * - Ocean: Ported GitHub `achrefelouafi/WaterThreeJS` (MIT) real 3D Spectral Gerstner Waves sampling
+ *   the exact twilight sky panorama with molten gold GGX glints, wave-crest SSS & fine tidal foam!
+ * - Foreground Luxury: Sculpted matte dark-basalt & warm brushed-brass circular floating sanctuary dock
+ *   with two sleek architectural glass coastal lanterns (ZERO plastic AI trees/rocks!).
  */
 export class MalibuMirrorSeaWorld implements IDreamworldScene {
   public readonly id = 'malibu-sunset' as const;
   public readonly root = new THREE.Group();
 
+  private bokehDome: CinematicBokehDome;
   private ocean: WaterThreeJSOcean;
   private dockGroup = new THREE.Group();
-  private tripoHeroGroup = new THREE.Group();
-  private tripoHeadlandGroup = new THREE.Group();
-
-  private windUniform = { value: 0 };
   private lanternLights: THREE.PointLight[] = [];
   private lanternFlameMats: THREE.MeshStandardMaterial[] = [];
-  private pierGroups: Array<{ group: THREE.Group; baseX: number; baseZ: number; baseY: number }> = [];
   private mistPlanes: Array<{
     mesh: THREE.Mesh;
     baseX: number;
@@ -49,68 +44,70 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
   private emberPoints: THREE.Points;
   private emberMat: THREE.PointsMaterial;
   private emberBasePos: Float32Array;
-  private totalEmberCount = 120;
-
-  private assetsReady = false;
-  private disposed = false;
+  private totalEmberCount = 95;
+  private envBoundToOcean = false;
 
   constructor() {
-    this.root.name = 'dreamworld-malibu-watertjs';
+    this.root.name = 'dreamworld-malibu-spatial-atelier-v70';
     this.root.visible = false;
 
     const rnd = createSeededRandom(90265);
-    // Low golden Pacific sunset tucked cleanly right of the giant vinyl & lyrics!
-    const sunDir = new THREE.Vector3(0.35, 0.082, -0.933).normalize();
+    const sunDir = new THREE.Vector3(0.28, 0.082, -0.956).normalize();
 
-    // 1. WaterThreeJS Analytic Sunset Sky Dome + Real 3D Spectral Gerstner Ocean
+    // 1. 50mm f/1.4 Cinema Twilight Bokeh Environment Dome + PMREM Source
+    this.bokehDome = new CinematicBokehDome({
+      envFileName: 'env-malibu-bokeh.jpg',
+      blurRadius: 0.0085,
+      exposure: 0.90,
+      horizonShift: -0.02,
+      hemiSpan: 2.85,
+      vertSpan: 1.55,
+      zenithColor: '#101222',
+      mistColor: '#3a2434',
+      mistStrength: 0.24,
+      accentGlow: '#ff9658',
+    });
+    this.root.add(this.bokehDome.mesh);
+
+    // 2. WaterThreeJS Real 3D Spectral Gerstner Twilight Ocean Waves
     this.ocean = new WaterThreeJSOcean(sunDir);
-    this.ocean.setContactBodies([
-      { x: -5.35, z: -2.85, radius: 0.72, strength: 1.05 },
-      { x: -8.1, z: -9.8, radius: 0.82, strength: 0.95 },
-      { x: 15.2, z: -18.5, radius: 4.8, strength: 0.9 },
-      { x: -16.8, z: -22.0, radius: 3.6, strength: 0.8 },
-    ]);
-    this.root.add(this.ocean.skyMesh, this.ocean.oceanMesh);
+    this.root.add(this.ocean.oceanMesh);
 
-    // 2. Sculpted Floating Coastal Timber & Wet Basalt Listening Sanctuary Dock under the credenza
-    this.buildListeningSanctuaryDock();
+    // 3. Minimalist Matte Dark-Basalt & Brushed-Brass Floating Sanctuary Dock + Architectural Lanterns
+    this.buildMinimalistSanctuaryDock();
     this.root.add(this.dockGroup);
 
-    this.tripoHeroGroup.name = 'tripo-malibu-hero-piers';
-    this.tripoHeadlandGroup.name = 'tripo-malibu-distant-headland';
-    this.root.add(this.tripoHeroGroup, this.tripoHeadlandGroup);
-
-    // 3. Soft low peach-rose sea-spray mist veils hovering far over distant wave troughs
+    // 4. Delicate Peach-Rose Sea Mist Veils floating softly near the far wave horizon
     const mistTex = createMistCloudTexture();
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 6; i++) {
       const mMat = new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: i % 2 === 0 ? '#f0a07c' : '#c880a2',
+        color: i % 2 === 0 ? '#e69878' : '#b27898',
         transparent: true,
         opacity: 0,
         depthWrite: false,
       });
-      const w = 15.0 + rnd() * 14.0;
-      const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.34), mMat);
-      const mx = (rnd() - 0.5) * 42.0;
-      mPlane.position.set(mx, 0.9 + rnd() * 2.4, -14.0 - rnd() * 22.0);
+      const w = 16.0 + rnd() * 14.0;
+      const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.30), mMat);
+      const mx = (rnd() - 0.5) * 40.0;
+      mPlane.position.set(mx, 0.7 + rnd() * 2.0, -16.0 - rnd() * 22.0);
       this.mistPlanes.push({
         mesh: mPlane,
         baseX: mx,
-        speed: 0.08 + rnd() * 0.12,
+        speed: 0.07 + rnd() * 0.10,
         phase: rnd() * Math.PI * 2,
-        baseOpacity: 0.10 + rnd() * 0.07,
+        baseOpacity: 0.08 + rnd() * 0.05,
       });
       this.root.add(mPlane);
     }
 
-    // 4. Delicate Golden-Peach Sea-Spray Twilight Embers
+    // 5. Ultra-Subtle Golden Sea-Air Bokeh Dust Motes
     const emberPos = new Float32Array(this.totalEmberCount * 3);
     this.emberBasePos = new Float32Array(this.totalEmberCount * 3);
     for (let i = 0; i < this.totalEmberCount; i++) {
-      const ex = (rnd() - 0.5) * 26.0;
-      const ey = 0.65 + rnd() * 6.8;
-      const ez = -18.0 + rnd() * 20.0;
+      const ex = (rnd() - 0.5) * 24.0;
+      const ey = 0.7 + rnd() * 6.5;
+      const ez = -16.0 + rnd() * 18.0;
       emberPos[i * 3] = ex;
       emberPos[i * 3 + 1] = ey;
       emberPos[i * 3 + 2] = ez;
@@ -122,11 +119,11 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
     emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
     this.emberMat = new THREE.PointsMaterial({
       map: createSoftGlowSpriteTexture(
-        'rgba(255, 246, 224, 1.0)',
-        'rgba(255, 174, 114, 0.54)',
-        'rgba(225, 116, 136, 0.0)'
+        'rgba(255, 244, 220, 1.0)',
+        'rgba(255, 174, 118, 0.50)',
+        'rgba(215, 110, 130, 0.0)'
       ),
-      size: 0.088,
+      size: 0.078,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -134,225 +131,124 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
     });
     this.emberPoints = new THREE.Points(emberGeo, this.emberMat);
     this.root.add(this.emberPoints);
-
-    // 5. Stage Curated Asymmetric Tripo Coastal Assets
-    void this.populateTripoAssets();
   }
 
-  private buildListeningSanctuaryDock(): void {
-    // Low architectural weathered-teak & wet dark-basalt circular pier sanctuary (flush at y = -0.004)
+  private buildMinimalistSanctuaryDock(): void {
     const basaltMat = new THREE.MeshStandardMaterial({
-      color: '#1b1820',
-      roughness: 0.42,
-      metalness: 0.12,
-      envMapIntensity: 0.45,
-    });
-    const teakMat = new THREE.MeshStandardMaterial({
-      color: '#34231a',
-      roughness: 0.58,
-      metalness: 0.06,
-      envMapIntensity: 0.42,
-    });
-    const brassTrimMat = new THREE.MeshStandardMaterial({
-      color: '#9e7442',
+      color: '#16141a',
       roughness: 0.34,
-      metalness: 0.82,
-      envMapIntensity: 0.65,
+      metalness: 0.16,
+      envMapIntensity: 0.85,
+    });
+    const darkWalnutDeckMat = new THREE.MeshStandardMaterial({
+      color: '#241a15',
+      roughness: 0.44,
+      metalness: 0.08,
+      envMapIntensity: 0.72,
+    });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: '#c29658',
+      roughness: 0.28,
+      metalness: 0.88,
+      envMapIntensity: 1.0,
+    });
+    const glassMat = new THREE.MeshPhysicalMaterial({
+      color: '#ffe6ca',
+      roughness: 0.12,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
     });
 
-    // Outer stepped dark wet basalt seawall ring dipping cleanly beneath the animated Gerstner waves
-    const baseStone = new THREE.Mesh(new THREE.CylinderGeometry(4.55, 5.05, 0.72, 48), basaltMat);
-    baseStone.position.set(0, -0.372, 0.05);
+    // Sculpted wet dark-basalt circular plinth kissing the rolling WaterThreeJS waves
+    const baseStone = new THREE.Mesh(new THREE.CylinderGeometry(4.55, 5.05, 0.76, 64), basaltMat);
+    baseStone.position.set(0, -0.39, 0.05);
     baseStone.receiveShadow = true;
     this.dockGroup.add(baseStone);
 
-    // Subtle weathered coastal teak plank terrace right under the credenza & monitor speakers
+    // Subtle inset matte dark architectural timber slats flush with credenza legs
     const plankCount = 13;
     const plankW = 0.64;
     for (let i = 0; i < plankCount; i++) {
-      const px = (i - (plankCount - 1) / 2) * (plankW + 0.025);
+      const px = (i - (plankCount - 1) / 2) * (plankW + 0.022);
       const halfChord = Math.sqrt(Math.max(0.2, 4.18 * 4.18 - px * px));
       const plankLen = Math.min(3.4, halfChord * 1.9);
       const plank = new THREE.Mesh(
-        new RoundedBoxGeometry(plankW, 0.055, plankLen, 2, 0.012),
-        teakMat
+        new RoundedBoxGeometry(plankW, 0.05, plankLen, 2, 0.01),
+        darkWalnutDeckMat
       );
-      plank.position.set(px, -0.032, 0.05);
+      plank.position.set(px, -0.028, 0.05);
       plank.receiveShadow = true;
       this.dockGroup.add(plank);
     }
 
-    // Subtle sunken warm amber brass edge trim hugging the floating pier perimeter
-    const rimRing = new THREE.Mesh(new THREE.TorusGeometry(4.48, 0.028, 12, 64), brassTrimMat);
+    // Razor-clean brushed brass architectural inlay ring along the plinth edge
+    const rimRing = new THREE.Mesh(new THREE.TorusGeometry(4.50, 0.022, 12, 72), brassMat);
     rimRing.rotation.x = Math.PI / 2;
-    rimRing.position.set(0, -0.015, 0.05);
+    rimRing.position.set(0, -0.012, 0.05);
     this.dockGroup.add(rimRing);
-  }
 
-  private async populateTripoAssets(): Promise<void> {
-    try {
-      const [pierLantern, coastalRocks, coastalPalm] = await Promise.all([
-        loadNormalizedTripoGlb('malibu-pier-lantern.glb'),
-        loadNormalizedTripoGlb('malibu-coastal-rocks.glb'),
-        loadNormalizedTripoGlb('malibu-coastal-palm.glb'),
-      ]);
+    // Heavy soft contact AO grounding shadow right under the walnut credenza & speakers
+    this.dockGroup.add(createContactShadowDisk(8.2, 3.3, 0.66));
 
-      if (this.disposed) return;
+    // Two ultra-minimalist Aman-resort style architectural bronze & glass low lanterns at rear dock corners
+    const lanternPositions: Array<[number, number]> = [
+      [-4.12, -1.68],
+      [4.12, -1.68],
+    ];
+    for (const [lx, lz] of lanternPositions) {
+      const lg = new THREE.Group();
+      lg.position.set(lx, -0.01, lz);
 
-      const dummy = new THREE.Object3D();
+      const ped = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.12, 0.32, 2, 0.02), basaltMat);
+      ped.position.y = 0.06;
+      lg.add(ped);
 
-      // --- A. Asymmetric Weathered Wooden Pier Pilings with Hollow Brass Marine Lanterns (Left Flank Only!) ---
-      const pierMat = pierLantern.material.clone();
-      pierMat.roughness = 0.78;
-      pierMat.envMapIntensity = 0.45;
-      attachDreamcoreAtmosphere(pierMat, {
-        fogColor: '#5c3342',
-        fogDensity: 0.024,
-        heightFogY: 1.8,
-        heightFogStrength: 0.34,
-        sunDir: [0.24, 0.12, -0.96],
-        sunGlowColor: '#ffaa64',
-        sunGlowStrength: 0.48,
-        rimColor: '#ffb878',
-        rimStrength: 0.28,
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.028, 0.42, 16), basaltMat);
+      post.position.y = 0.32;
+      lg.add(post);
+
+      const cageBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.03, 24), brassMat);
+      cageBase.position.y = 0.54;
+      lg.add(cageBase);
+
+      const glassCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.24, 24), glassMat);
+      glassCyl.position.y = 0.67;
+      lg.add(glassCyl);
+
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.025, 24), brassMat);
+      cap.position.y = 0.80;
+      lg.add(cap);
+
+      const flameMat = new THREE.MeshStandardMaterial({
+        color: '#fff4dc',
+        emissive: '#ff9638',
+        emissiveIntensity: 2.3,
+        roughness: 0.22,
       });
+      this.lanternFlameMats.push(flameMat);
+      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), flameMat);
+      flame.scale.set(0.85, 1.45, 0.85);
+      flame.position.y = 0.64;
+      lg.add(flame);
 
-      const pierSpecs: Array<{ x: number; z: number; h: number; rotY: number; lightPower: number }> = [
-        // Hero weathered pier piling emerging right from foaming swells off the left corner of our sanctuary dock
-        { x: -5.35, z: -2.85, h: 2.82, rotY: 0.48, lightPower: 2.6 },
-        // Secondary receding pier piling tracing an old broken seaside pier out into the sunset haze
-        { x: -8.1, z: -9.8, h: 2.62, rotY: 0.92, lightPower: 1.65 },
-      ];
+      const light = new THREE.PointLight('#ffa048', 0, 7.5, 1.6);
+      light.position.set(0, 0.68, 0);
+      light.userData.baseIntensity = 1.45;
+      lg.add(light);
+      this.lanternLights.push(light);
 
-      const flameGeo = new THREE.SphereGeometry(0.075, 14, 12);
-      for (const spec of pierSpecs) {
-        const pGroup = new THREE.Group();
-        pGroup.position.set(spec.x, -0.22, spec.z);
-        pGroup.rotation.y = spec.rotY;
-
-        const mesh = new THREE.Mesh(pierLantern.geometry, pierMat);
-        mesh.scale.setScalar(spec.h);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        pGroup.add(mesh);
-
-        const flameY = spec.h * 0.835;
-        const flameMat = new THREE.MeshStandardMaterial({
-          color: '#fff4da',
-          emissive: '#ff9632',
-          emissiveIntensity: 2.6,
-          roughness: 0.24,
-        });
-        this.lanternFlameMats.push(flameMat);
-        const flame = new THREE.Mesh(flameGeo, flameMat);
-        flame.scale.set(0.85, 1.35, 0.85);
-        flame.position.set(0, flameY, 0);
-        pGroup.add(flame);
-
-        const light = new THREE.PointLight('#ffa040', 0, 12.0, 1.42);
-        light.position.set(0, flameY + 0.03, 0.05);
-        light.userData.baseIntensity = spec.lightPower;
-        pGroup.add(light);
-        this.lanternLights.push(light);
-
-        this.pierGroups.push({ group: pGroup, baseX: spec.x, baseZ: spec.z, baseY: -0.22 });
-        this.tripoHeroGroup.add(pGroup);
-      }
-
-      // --- B. Distant Backlit Coastal Basalt Headland (Asymmetric Right Promontory + 1 Far Left Sea Stack!) ---
-      const rockMat = coastalRocks.material.clone();
-      rockMat.roughness = 0.72;
-      rockMat.envMapIntensity = 0.22;
-      attachDreamcoreAtmosphere(rockMat, {
-        fogColor: '#3a2030',
-        fogDensity: 0.028,
-        heightFogY: 2.0,
-        heightFogStrength: 0.45,
-        sunDir: [0.35, 0.082, -0.933],
-        sunGlowColor: '#ff8e4c',
-        sunGlowStrength: 0.56,
-        rimColor: '#ffa664',
-        rimStrength: 0.34,
-        albedoScale: 0.32,
-      });
-
-      // Pushed far back into dreamy sea mist so only dramatic natural silhouettes emerge!
-      const rockPlacements: Array<[number, number, number, number, number]> = [
-        // Asymmetric right hazy Malibu headland promontory
-        [15.2, -18.5, 6.2, 0.44, -0.6],
-        [19.4, -22.2, 8.0, 0.50, -1.7],
-        [12.4, -23.8, 5.2, 0.38, 1.2],
-        [23.5, -17.0, 7.2, 0.46, 2.5],
-        // One distant misty basalt sea stack far left to balance the horizon without symmetry
-        [-16.8, -22.0, 5.8, 0.44, 0.8],
-        [-21.2, -26.5, 6.8, 0.48, 2.1],
-      ];
-
-      const rockInst = new THREE.InstancedMesh(
-        coastalRocks.geometry,
-        rockMat,
-        rockPlacements.length
-      );
-      rockPlacements.forEach(([x, z, w, yRatio, rotY], i) => {
-        dummy.position.set(x, -0.45, z);
-        dummy.rotation.set(0, rotY, 0);
-        dummy.scale.set(w, w * yRatio, w * 0.86);
-        dummy.updateMatrix();
-        rockInst.setMatrixAt(i, dummy.matrix);
-      });
-      rockInst.instanceMatrix.needsUpdate = true;
-      this.tripoHeadlandGroup.add(rockInst);
-
-      // --- C. Backlit Silhouetted California Coastal Palms on the Distant Right Headland ---
-      const palmMat = coastalPalm.material.clone();
-      palmMat.roughness = 0.76;
-      palmMat.envMapIntensity = 0.20;
-      attachDreamcoreAtmosphere(palmMat, {
-        fogColor: '#3a2030',
-        fogDensity: 0.028,
-        heightFogY: 2.6,
-        heightFogStrength: 0.42,
-        sunDir: [0.35, 0.082, -0.933],
-        sunGlowColor: '#ff9652',
-        sunGlowStrength: 0.58,
-        rimColor: '#ffb874',
-        rimStrength: 0.38,
-        albedoScale: 0.26,
-        windTimeUniform: this.windUniform,
-        windAmp: 0.03,
-      });
-
-      // Only 4 palms clustered organically on the distant right headland — leaving the vast 3D ocean open!
-      const palmPlacements: Array<[number, number, number, number]> = [
-        [15.8, -19.2, 11.4, -0.8],
-        [18.8, -21.8, 12.6, -2.1],
-        [13.8, -23.4, 10.2, 1.3],
-        [21.5, -18.5, 11.0, -1.5],
-      ];
-
-      const palmInst = new THREE.InstancedMesh(
-        coastalPalm.geometry,
-        palmMat,
-        palmPlacements.length
-      );
-      palmPlacements.forEach(([x, z, h, rotY], i) => {
-        dummy.position.set(x, 0.4, z);
-        dummy.rotation.set(0, rotY, 0);
-        dummy.scale.set(h, h, h);
-        dummy.updateMatrix();
-        palmInst.setMatrixAt(i, dummy.matrix);
-      });
-      palmInst.instanceMatrix.needsUpdate = true;
-      this.tripoHeadlandGroup.add(palmInst);
-
-      this.assetsReady = true;
-    } catch (err) {
-      console.error('[MalibuMirrorSeaWorld] Failed to load Tripo GLB models:', err);
+      this.dockGroup.add(lg);
     }
   }
 
   public isReady(): boolean {
-    return this.assetsReady;
+    return this.bokehDome.isLoaded;
+  }
+
+  public getEnvironmentTexture(): THREE.Texture | null {
+    return this.bokehDome.envTexture;
   }
 
   public getMood(): DreamworldMood {
@@ -364,45 +260,37 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
     this.root.visible = blend > 0.004;
     if (!this.root.visible) return;
 
+    if (!this.envBoundToOcean && this.bokehDome.envTexture) {
+      this.ocean.setEnvironmentTexture(this.bokehDome.envTexture);
+      this.envBoundToOcean = true;
+    }
+
     const ease = smoothstep01(blend);
     const e = Math.max(0, Math.min(1, audioEnergy));
 
+    this.bokehDome.update(elapsed, ease, e);
     this.ocean.update(elapsed, ease, e, qualityScale);
-    this.ocean.oceanMesh.position.y = THREE.MathUtils.lerp(-0.18, 0.0, ease);
+    this.ocean.oceanMesh.position.y = THREE.MathUtils.lerp(-0.16, 0.0, ease);
 
-    const riseY = THREE.MathUtils.lerp(-0.6, 0.0, ease);
+    const riseY = THREE.MathUtils.lerp(-0.5, 0.0, ease);
     this.dockGroup.position.y = riseY;
     this.dockGroup.visible = ease > 0.04;
-    this.tripoHeroGroup.position.y = riseY;
-    this.tripoHeroGroup.visible = ease > 0.05;
-    this.tripoHeadlandGroup.position.y = riseY;
-    this.tripoHeadlandGroup.visible = ease > 0.05;
-
-    this.windUniform.value = elapsed;
-
-    // Gentle ocean-wave micro-sway on the wooden pier lanterns synced with WaterThreeJS wave height!
-    for (const p of this.pierGroups) {
-      const waveH = this.ocean.sampleWaveHeight(p.baseX, p.baseZ, elapsed);
-      p.group.rotation.z = waveH * 0.045;
-      p.group.rotation.x = Math.sin(elapsed * 0.9 + p.baseX) * 0.012;
-    }
 
     this.lanternLights.forEach((light, i) => {
-      const base = (light.userData.baseIntensity as number) || 2.4;
-      const flicker =
-        1.0 + Math.sin(elapsed * 5.6 + i * 2.3) * 0.07 + Math.cos(elapsed * 10.4 + i) * 0.05;
+      const base = (light.userData.baseIntensity as number) || 1.4;
+      const flicker = 1.0 + Math.sin(elapsed * 5.2 + i * 2.1) * 0.06 + Math.cos(elapsed * 9.8 + i) * 0.04;
       light.intensity = base * ease * flicker;
     });
     this.lanternFlameMats.forEach((mat, i) => {
-      mat.emissiveIntensity = (2.5 + Math.sin(elapsed * 5.2 + i) * 0.24) * ease;
+      mat.emissiveIntensity = (2.2 + Math.sin(elapsed * 4.8 + i) * 0.2) * ease;
     });
 
     for (const m of this.mistPlanes) {
-      m.mesh.position.x = m.baseX + Math.sin(elapsed * m.speed + m.phase) * 3.0;
+      m.mesh.position.x = m.baseX + Math.sin(elapsed * m.speed + m.phase) * 2.8;
       (m.mesh.material as THREE.MeshBasicMaterial).opacity = m.baseOpacity * ease;
     }
 
-    this.emberMat.opacity = (0.42 + e * 0.2) * ease;
+    this.emberMat.opacity = (0.36 + e * 0.16) * ease;
     const activeCount = Math.floor(this.totalEmberCount * Math.max(0.45, qualityScale));
     this.emberPoints.geometry.setDrawRange(0, activeCount);
     const posAttr = this.emberPoints.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -412,16 +300,16 @@ export class MalibuMirrorSeaWorld implements IDreamworldScene {
       const bz = this.emberBasePos[i * 3 + 2];
       posAttr.setXYZ(
         i,
-        bx + Math.sin(elapsed * 0.34 + i * 0.85) * 0.55,
-        by + Math.cos(elapsed * 0.28 + i * 1.1) * 0.32,
-        bz + Math.sin(elapsed * 0.24 + i * 0.65) * 0.42
+        bx + Math.sin(elapsed * 0.30 + i * 0.85) * 0.45,
+        by + Math.cos(elapsed * 0.24 + i * 1.1) * 0.28,
+        bz + Math.sin(elapsed * 0.22 + i * 0.65) * 0.36
       );
     }
     posAttr.needsUpdate = true;
   }
 
   public dispose(): void {
-    this.disposed = true;
+    this.bokehDome.dispose();
     disposeSubtree(this.root);
   }
 }

@@ -5,6 +5,8 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import type { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { createCinematicFinishPass } from './dreamworlds/CinematicFinishPass';
 import type {
   AlbumRecord,
   CustomWindowBackground,
@@ -56,7 +58,10 @@ export class VinylShelfEngine {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
   private bloomPass: UnrealBloomPass;
+  private cinematicFinishPass: ShaderPass;
   private bloomEnabled = true;
+  private dreamEnvPmremCache = new Map<THREE.Texture, THREE.WebGLRenderTarget>();
+  private activeSceneEnvSource: THREE.Texture | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
@@ -250,6 +255,8 @@ export class VinylShelfEngine {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.24, 0.42, 1.16);
     this.composer.addPass(this.bloomPass);
+    this.cinematicFinishPass = createCinematicFinishPass();
+    this.composer.addPass(this.cinematicFinishPass);
     this.composer.addPass(new OutputPass());
 
     this.setAmbiance(this.ambiance);
@@ -1442,6 +1449,29 @@ export class VinylShelfEngine {
         this.ambiance === 'custom' ? this.shelfBuilder.getCustomMediaFeed() : null
       );
 
+      // Live Physical PMREM Environment Reflection Probe swap (real 360° Kyoto/Malibu/Tokyo/Nordic/Cyber reflections on walnut, brass & vinyl!)
+      const desiredDreamTex =
+        isDreamworld && this.stageBlend > 0.22
+          ? this.dreamworlds.getActiveEnvironmentTexture()
+          : null;
+      if (desiredDreamTex !== this.activeSceneEnvSource) {
+        this.activeSceneEnvSource = desiredDreamTex;
+        if (desiredDreamTex) {
+          let cachedRT = this.dreamEnvPmremCache.get(desiredDreamTex);
+          if (!cachedRT) {
+            cachedRT = this.pmremGenerator.fromEquirectangular(desiredDreamTex);
+            this.dreamEnvPmremCache.set(desiredDreamTex, cachedRT);
+          }
+          this.scene.environment = cachedRT.texture;
+        } else {
+          this.scene.environment = this.envRT.texture;
+        }
+      }
+
+      // Cinema post-processing finish (subtle filmic vignette, ultra-fine 35mm grain, soft S-curve contrast)
+      this.cinematicFinishPass.uniforms.uTime.value = now * 0.001;
+      this.cinematicFinishPass.uniforms.uDreamFactor.value = isDreamworld ? this.stageBlend : 0;
+
       this.turntable.update(dt, this.isPlaying, this.trackProgress);
       this.easelModel.update(dt, this.stageBlend > 0.32);
       this.heroBackdrop.update(dt, this.stageBlend, this.isPlaying, this.trackProgress, audioEnergy);
@@ -1505,6 +1535,10 @@ export class VinylShelfEngine {
     this.hitTargetsCache = [];
     this.controls.dispose();
     this.composer.dispose();
+    for (const rt of this.dreamEnvPmremCache.values()) {
+      rt.dispose();
+    }
+    this.dreamEnvPmremCache.clear();
     this.envRT.dispose();
     this.pmremGenerator.dispose();
     this.renderer.dispose();

@@ -110,6 +110,12 @@ export class DreamworldManager {
     return typeof world.isReady === 'function' ? world.isReady() : true;
   }
 
+  public getActiveEnvironmentTexture(): THREE.Texture | null {
+    const world = this.cache.get(this.activeMode);
+    if (!world || typeof world.getEnvironmentTexture !== 'function') return null;
+    return world.getEnvironmentTexture();
+  }
+
   public update(
     dt: number,
     effectiveBlend: number,
