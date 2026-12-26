@@ -178,6 +178,9 @@ export function App() {
   const [customLrcText, setCustomLrcText] = useState('');
   const [desktopLyricsOpen, setDesktopLyricsOpen] = useState(false);
   const [desktopLyricsLocked, setDesktopLyricsLocked] = useState(false);
+  const [dreamHintDismissed, setDreamHintDismissed] = useState<boolean>(() => {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('vinylfm_dream_cta_seen_v7') === '1';
+  });
   const [playback, setPlayback] = useState<PlaybackSnapshot>({
     isPlaying: false,
     loading: false,
@@ -1455,6 +1458,66 @@ export function App() {
           </button>
         </div>
       )}
+
+      {/* First-Visit One-Click Dreamworld Entry CTA (auto-hides once playback starts or dismissed) */}
+      {!playingAlbum &&
+        loaded &&
+        albums.length > 0 &&
+        !selectedAlbum &&
+        !libraryOpen &&
+        !sceneStudioOpen &&
+        !lyricsStudioOpen &&
+        !searchOpen &&
+        !uploadOpen &&
+        !accountsOpen &&
+        !posterOpen &&
+        !dreamHintDismissed && (
+          <div
+            className={`dreamworld-cta-wrap ${totalPages > 1 ? 'above-pager' : ''}`}
+            role="region"
+            aria-label={lang === 'zh' ? '一键体验 3D 梦境舞台' : 'Enter 3D Dreamworld Stage'}
+          >
+            <button
+              type="button"
+              className="dreamworld-cta-btn"
+              onClick={() => {
+                setDreamHintDismissed(true);
+                localStorage.setItem('vinylfm_dream_cta_seen_v7', '1');
+                if (!cinemaStageEnabled) {
+                  setCinemaStageEnabled(true);
+                  localStorage.setItem('vinylfm_cinema_stage_v5', '1');
+                  engineRef.current?.setCinemaStageEnabled(true);
+                }
+                if (stageEnvMode !== 'dreamworld') {
+                  handleChangeStageEnvMode('dreamworld');
+                }
+                const heroAlbum = albums[0];
+                if (heroAlbum) {
+                  handlePlayAlbum(heroAlbum, 0, { dockToEasel: true });
+                }
+              }}
+            >
+              <Sparkles size={15} className="dreamworld-cta-icon" />
+              <span>
+                {lang === 'zh'
+                  ? '一键落针 · 进入 3D 梦境舞台'
+                  : 'Drop the Needle · Enter 3D Dreamworld'}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="dreamworld-cta-close"
+              onClick={() => {
+                setDreamHintDismissed(true);
+                localStorage.setItem('vinylfm_dream_cta_seen_v7', '1');
+              }}
+              aria-label={lang === 'zh' ? '隐藏提示' : 'Dismiss'}
+              title={lang === 'zh' ? '隐藏提示' : 'Dismiss'}
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
 
       {/* Bottom Turntable Audio Bar */}
       <TurntableBar

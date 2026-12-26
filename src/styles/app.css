@@ -4415,3 +4415,93 @@ input[type='range']::-webkit-slider-thumb:hover {
   line-height: 1.45;
   color: var(--text-muted);
 }
+
+/* First-visit one-click 3D Dreamworld showcase trigger */
+.dreamworld-cta-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(24, 17, 12, 0.86), rgba(38, 25, 14, 0.82));
+  border: 1px solid rgba(242, 186, 98, 0.52);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.55),
+    0 0 26px rgba(224, 159, 62, 0.24),
+    inset 0 1px 0 rgba(255, 236, 198, 0.22);
+  animation: dreamCtaFloat 3.4s ease-in-out infinite;
+}
+
+.dreamworld-cta-wrap.above-pager {
+  bottom: 132px;
+}
+
+@keyframes dreamCtaFloat {
+  0%, 100% {
+    transform: translateX(-50%) translateY(0px);
+    box-shadow:
+      0 12px 34px rgba(0, 0, 0, 0.55),
+      0 0 22px rgba(224, 159, 62, 0.22),
+      inset 0 1px 0 rgba(255, 236, 198, 0.22);
+  }
+  50% {
+    transform: translateX(-50%) translateY(-3px);
+    box-shadow:
+      0 16px 38px rgba(0, 0, 0, 0.6),
+      0 0 32px rgba(224, 159, 62, 0.38),
+      inset 0 1px 0 rgba(255, 236, 198, 0.30);
+  }
+}
+
+.dreamworld-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(235, 168, 68, 0.24), rgba(212, 130, 42, 0.14));
+  color: #fff3da;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease, transform 180ms ease;
+  white-space: nowrap;
+}
+
+.dreamworld-cta-btn:hover {
+  background: linear-gradient(135deg, rgba(242, 178, 78, 0.38), rgba(224, 142, 48, 0.26));
+  color: #ffffff;
+}
+
+.dreamworld-cta-icon {
+  color: #f6c468;
+  flex-shrink: 0;
+}
+
+.dreamworld-cta-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(245, 232, 210, 0.56);
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.dreamworld-cta-close:hover {
+  background: rgba(255, 255, 255, 0.10);
+  color: #fff3da;
+}
