@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import type { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import {
   DREAMWORLD_MOODS,
   type DreamworldMood,
   type DreamworldUpdateContext,
   type IDreamworldScene,
 } from './DreamworldTypes';
+import { attachDreamcoreAtmosphere } from './DreamcoreAtmosphere';
 import {
   createMistCloudTexture,
   createSeededRandom,
@@ -13,7 +14,7 @@ import {
   disposeSubtree,
   smoothstep01,
 } from './DreamworldUtils';
-import { attachFoliageWindSway, loadNormalizedTripoGlb } from './TripoAssetLoader';
+import { createSafeHdrReflector, loadNormalizedTripoGlb } from './TripoAssetLoader';
 
 const KYOTO_SKY_VERT = /* glsl */ `
   varying vec3 vWorldDir;
@@ -61,65 +62,32 @@ const KYOTO_SKY_FRAG = /* glsl */ `
     float h = clamp(dir.y, -0.15, 1.0);
     float az = atan(dir.x, -dir.z);
 
-    // Soft ethereal Arashiyama morning-mist sky dome (zero flat background photos — pure hazy dreamcore depth!)
-    vec3 deepForest = vec3(0.065, 0.135, 0.095);
-    vec3 jadeMist = vec3(0.145, 0.265, 0.195);
-    vec3 sunlitHaze = vec3(0.32, 0.47, 0.36);
-    vec3 paleCeladon = vec3(0.56, 0.69, 0.59);
+    // Pure ethereal Arashiyama morning-mist sky dome (zero flat background photos!)
+    vec3 deepForest = vec3(0.062, 0.138, 0.098);
+    vec3 jadeMist = vec3(0.155, 0.285, 0.210);
+    vec3 sunlitHaze = vec3(0.35, 0.50, 0.39);
+    vec3 paleCeladon = vec3(0.58, 0.72, 0.62);
 
     vec3 col = mix(deepForest, jadeMist, smoothstep(-0.06, 0.16, h));
     col = mix(col, sunlitHaze, smoothstep(0.12, 0.44, h));
     col = mix(col, paleCeladon, smoothstep(0.38, 0.90, h));
 
-    // Soft diffused morning sunlight glowing softly through misty upper-right haze
-    vec3 sunDir = normalize(vec3(0.42, 0.52, -0.74));
+    // Soft diffused morning golden sun filtering through upper-right bamboo mist
+    vec3 sunDir = normalize(vec3(0.42, 0.48, -0.77));
     float sunDot = max(0.0, dot(dir, sunDir));
-    float sunGlow = pow(sunDot, 4.5) * 0.28 + pow(sunDot, 16.0) * 0.22;
-    col += vec3(0.95, 0.88, 0.66) * sunGlow * (0.9 + uAudioEnergy * 0.12);
+    float sunGlow = pow(sunDot, 4.0) * 0.30 + pow(sunDot, 16.0) * 0.26;
+    col += vec3(0.98, 0.89, 0.66) * sunGlow * (0.92 + uAudioEnergy * 0.12);
 
-    // Rich dreamcore low-hanging misty veil blurring the distant bamboo horizon seamlessly
-    float mist1 = fbm(vec2(az * 2.6 - uTime * 0.022, h * 5.2 + 1.4));
+    // Silky low-lying morning mist veil blurring distant bamboo groves effortlessly
+    float mist1 = fbm(vec2(az * 2.6 - uTime * 0.020, h * 5.2 + 1.4));
     float mist2 = fbm(vec2(az * 5.4 + uTime * 0.014, h * 8.0 + 3.7));
-    float horizonBand = exp(-pow((h - 0.06) / 0.20, 2.0));
-    col += vec3(0.32, 0.50, 0.39) * horizonBand * (0.24 + mist1 * 0.22 + mist2 * 0.10);
+    float horizonBand = exp(-pow((h - 0.05) / 0.21, 2.0));
+    col += vec3(0.36, 0.54, 0.43) * horizonBand * (0.28 + mist1 * 0.24 + mist2 * 0.10);
 
-    // Strictly clamp below 0.86 so mirror reflections never trigger milky UnrealBloom washout over the shelf!
     col = min(col, vec3(0.84));
     gl_FragColor = vec4(col, uBlend);
   }
 `;
-
-const SAFE_MIRROR_SHADER = {
-  name: 'SafeHdrMirrorShader',
-  uniforms: {
-    color: { value: null },
-    tDiffuse: { value: null },
-    textureMatrix: { value: null },
-  },
-  vertexShader: /* glsl */ `
-    uniform mat4 textureMatrix;
-    varying vec4 vUv;
-    void main() {
-      vUv = textureMatrix * vec4( position, 1.0 );
-      gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-    }
-  `,
-  fragmentShader: /* glsl */ `
-    precision highp float;
-    uniform vec3 color;
-    uniform sampler2D tDiffuse;
-    varying vec4 vUv;
-    void main() {
-      vec4 base = texture2DProj( tDiffuse, vUv );
-      // Physically-safe Reinhard HDR knee + strict clamp <= 0.68:
-      // completely eliminates Three.js Reflector blendOverlay HDR/NaN bloom explosions from ANY orbit angle!
-      vec3 safe = max( base.rgb, vec3( 0.0 ) );
-      safe = safe / ( vec3( 1.0 ) + safe );
-      vec3 col = clamp( safe * color * 1.45, vec3( 0.0 ), vec3( 0.68 ) );
-      gl_FragColor = vec4( col, 1.0 );
-    }
-  `,
-};
 
 const ZEN_MIRROR_MOSS_VERT = /* glsl */ `
   varying vec3 vWorldPos;
@@ -130,13 +98,6 @@ const ZEN_MIRROR_MOSS_VERT = /* glsl */ `
   }
 `;
 
-/**
- * Dreamcore Kyoto Ruriko-in Ground Overlay Shader:
- * - Sits just above the real physical Reflector (y = -0.003 vs -0.008).
- * - Central tranquil Zen Mirror Pond reveals deep-jade real-time reflections of the walnut credenza,
- *   glowing tubes, spinning vinyl, Tripo stone lanterns & overhanging Tripo bamboo — ZERO milky bloom glare!
- * - Outer flanks transition smoothly into velvety damp Kyoto moss earth with Komorebi dappled sunlight.
- */
 const ZEN_MIRROR_MOSS_FRAG = /* glsl */ `
   precision highp float;
   uniform float uTime;
@@ -175,64 +136,61 @@ const ZEN_MIRROR_MOSS_FRAG = /* glsl */ `
     vec2 xz = vWorldPos.xz;
     float dist = length(xz);
 
-    // Organic mirror pond shoreline: tranquil shallow pool cradling the listening island & winding back into the mist
-    float shoreNoise = (fbm(xz * 0.28 + 3.1) - 0.5) * 2.1;
-    float islandPool = smoothstep(6.8 + shoreNoise, 3.8 + shoreNoise * 0.5, dist);
-    float rearStream = smoothstep(5.0 + shoreNoise * 0.8, 2.4, abs(xz.x - sin(xz.y * 0.16) * 1.1))
-                     * smoothstep(1.5, -2.8, xz.y)
-                     * smoothstep(-21.0, -10.0, xz.y);
+    // Wide serene Ruriko-in mirror pond winding far back into the bamboo morning mist!
+    float shoreNoise = (fbm(xz * 0.25 + 3.1) - 0.5) * 2.2;
+    float islandPool = smoothstep(7.2 + shoreNoise, 4.0 + shoreNoise * 0.5, dist);
+    float rearStream = smoothstep(6.2 + shoreNoise * 0.9, 2.8, abs(xz.x - sin(xz.y * 0.14) * 1.4))
+                     * smoothstep(1.5, -3.0, xz.y)
+                     * smoothstep(-28.0, -12.0, xz.y);
     float waterMask = clamp(max(islandPool, rearStream), 0.0, 1.0);
 
-    // Velvety damp Kyoto garden moss carpet outside the mirror pond
+    // Velvety damp Kyoto garden moss carpet outside the mirror stream
     float m1 = fbm(xz * 0.35);
     float m2 = fbm(xz * 1.55 + 4.7);
     float micro = noise(xz * 10.5);
 
-    vec3 deepSoil = vec3(0.048, 0.064, 0.038);
-    vec3 velvetMoss = vec3(0.105, 0.195, 0.080);
-    vec3 sunlitMoss = vec3(0.21, 0.34, 0.12);
+    vec3 deepSoil = vec3(0.042, 0.060, 0.036);
+    vec3 velvetMoss = vec3(0.095, 0.185, 0.078);
+    vec3 sunlitMoss = vec3(0.20, 0.33, 0.12);
     vec3 mossCol = mix(deepSoil, velvetMoss, smoothstep(0.22, 0.72, m1));
     mossCol = mix(mossCol, sunlitMoss, smoothstep(0.55, 0.88, m2) * 0.62);
     mossCol *= 0.86 + micro * 0.26;
 
-    // Gentle moving Komorebi dappled sunlight patches across moss & mirror water
+    // Animated Komorebi dappled sunlight patches across moss & mirror water
     vec2 sunUv = xz * 0.24 + vec2(sin(uTime * 0.32) * 0.12, cos(uTime * 0.25) * 0.10);
     float dapple = fbm(sunUv * 2.0 + vec2(uTime * 0.035, -uTime * 0.028));
-    float sunSpots = smoothstep(0.56, 0.82, dapple) * smoothstep(28.0, 3.5, dist);
-    mossCol += vec3(0.42, 0.52, 0.22) * sunSpots * (0.28 + uAudioEnergy * 0.06);
+    float sunSpots = smoothstep(0.54, 0.82, dapple) * smoothstep(28.0, 3.5, dist);
+    mossCol += vec3(0.45, 0.56, 0.24) * sunSpots * (0.30 + uAudioEnergy * 0.06);
 
-    // Shallow Ruriko-in mirror-pond deep jade water tint + subtle Zen ripples
-    float ripple1 = sin(dist * 5.0 - uTime * 1.35 + fbm(xz * 1.2) * 2.5) * 0.5 + 0.5;
+    // Shallow Ruriko-in mirror-pond deep jade water tint + gentle concentric Zen ripples
+    float ripple1 = sin(dist * 4.8 - uTime * 1.3 + fbm(xz * 1.2) * 2.4) * 0.5 + 0.5;
     float shoreEdge = exp(-pow((waterMask - 0.34) / 0.14, 2.0)) * (0.4 + 0.6 * m2);
-    vec3 waterTint = vec3(0.035, 0.075, 0.055) + vec3(0.12, 0.22, 0.14) * ripple1 * 0.07;
-    waterTint += vec3(0.32, 0.45, 0.26) * sunSpots * 0.16;
+    vec3 waterTint = vec3(0.032, 0.072, 0.054) + vec3(0.12, 0.22, 0.14) * ripple1 * 0.08;
+    waterTint += vec3(0.36, 0.48, 0.28) * sunSpots * 0.18;
 
-    // Subtle dreamcore water ring whispering around the walnut credenza
-    float credenzaRing = exp(-pow((dist - 3.95) / 0.22, 2.0)) * waterMask;
-    waterTint += vec3(0.55, 0.72, 0.55) * credenzaRing * (0.12 + uAudioEnergy * 0.06);
+    float credenzaRing = exp(-pow((dist - 4.0) / 0.22, 2.0)) * waterMask;
+    waterTint += vec3(0.56, 0.74, 0.56) * credenzaRing * (0.12 + uAudioEnergy * 0.06);
 
     vec3 col = mix(mossCol, waterTint, waterMask);
-    col += vec3(0.24, 0.36, 0.20) * shoreEdge * 0.20;
+    col += vec3(0.24, 0.38, 0.22) * shoreEdge * 0.20;
 
-    // Warm golden candlelight bounce on moss & pond around the 3 Tripo Kasuga stone lanterns
-    float l1 = exp(-dot(xz - vec2(4.78, -2.55), xz - vec2(4.78, -2.55)) * 0.15);
-    float l2 = exp(-dot(xz - vec2(-5.25, -5.45), xz - vec2(-5.25, -5.45)) * 0.14);
-    float l3 = exp(-dot(xz - vec2(3.85, -12.6), xz - vec2(3.85, -12.6)) * 0.12);
+    // Warm golden candlelight bounce on moss & water around the 3 Tripo Kasuga stone lanterns
+    float l1 = exp(-dot(xz - vec2(4.95, -2.65), xz - vec2(4.95, -2.65)) * 0.15);
+    float l2 = exp(-dot(xz - vec2(-5.55, -5.85), xz - vec2(-5.55, -5.85)) * 0.14);
+    float l3 = exp(-dot(xz - vec2(4.2, -13.6), xz - vec2(4.2, -13.6)) * 0.12);
     col += vec3(0.95, 0.56, 0.20) * (l1 * 0.42 + l2 * 0.30 + l3 * 0.22);
 
-    // Soft grounding contact shadow underneath walnut credenza & Hi-Fi monitors
+    // Soft grounding shadow directly under the walnut credenza
     vec2 sd = abs(xz - vec2(0.0, 0.05));
-    float underShelf = smoothstep(3.25, 2.35, sd.x) * smoothstep(1.05, 0.45, sd.y);
-    col *= mix(1.0, 0.42, underShelf);
+    float underShelf = smoothstep(3.2, 2.35, sd.x) * smoothstep(1.05, 0.42, sd.y);
+    col *= mix(1.0, 0.45, underShelf);
 
-    // Dreamcore soft atmospheric mist melt (closer fog fade -> hazy, blurry dreamlike distance!)
-    float fogFactor = smoothstep(8.5, 30.0, dist);
-    col = mix(col, uFogColor, fogFactor);
+    // Deep ethereal morning-mist fade blending ground cleanly into the hazy jade sky!
+    float fogFactor = 1.0 - exp(-pow(max(0.0, dist - 7.5) * 0.050, 1.25));
+    col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.96));
 
-    // Translucent deep-jade water (alpha ~0.52) so real Reflector reflection reads richly without glare!
-    float baseAlpha = mix(0.97, 0.52, waterMask * (1.0 - fogFactor * 0.85));
-    float edgeFade = smoothstep(46.0, 35.0, dist);
-    gl_FragColor = vec4(min(col, vec3(0.72)), baseAlpha * edgeFade * uBlend);
+    float alpha = mix(0.97, 0.44, waterMask * 0.90) * smoothstep(46.0, 32.0, dist) * uBlend;
+    gl_FragColor = vec4(min(col, vec3(0.82)), alpha);
   }
 `;
 
@@ -254,36 +212,46 @@ const SUNBEAM_FRAG = /* glsl */ `
 
   void main() {
     if (uBlend <= 0.002) discard;
-    float across = pow(max(0.0, sin(vUv.x * 3.14159265)), 2.8);
-    float vertFade = smoothstep(0.0, 0.30, vUv.y) * smoothstep(1.0, 0.54, vUv.y);
-    float shimmer = 0.82 + 0.18 * sin(uTime * 0.52 + uSeed * 6.2831 + vUv.x * 4.2);
-    float alpha = across * vertFade * shimmer * (0.095 + uAudioEnergy * 0.03) * uBlend;
-    vec3 col = mix(vec3(0.80, 0.94, 0.70), vec3(0.98, 0.90, 0.62), vUv.y);
+    float across = pow(max(0.0, sin(vUv.x * 3.14159265)), 2.6);
+    float vertFade = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.50, vUv.y);
+    float shimmer = 0.80 + 0.20 * sin(uTime * 0.52 + uSeed * 6.2831 + vUv.x * 4.2);
+    float alpha = across * vertFade * shimmer * (0.115 + uAudioEnergy * 0.035) * uBlend;
+    vec3 col = mix(vec3(0.82, 0.96, 0.72), vec3(1.0, 0.90, 0.62), vUv.y);
     gl_FragColor = vec4(col, alpha);
   }
 `;
 
+interface FallingLeafState {
+  x: number;
+  y: number;
+  z: number;
+  fallSpeed: number;
+  driftPhase: number;
+  spinSpeed: number;
+  scale: number;
+}
+
 /**
- * Kyoto Bamboo Dreamworld (Tripo 3D High-Poly GLB Pilot — Performance & Glare Calibrated):
- * - Powered by Kimi's 4 compressed PBR Tripo 3D models (kyoto-lantern.glb, kyoto-bamboo-a.glb,
- *   kyoto-bamboo-b.glb, kyoto-moss-rocks.glb) via GLTFLoader + MeshoptDecoder
- * - Real-time Ruriko-in shallow Zen Mirror Pond (Three.js Reflector) with smart reflection culling
- *   (temporarily skips deep/dense Tripo bamboo instanced passes during reflection sub-pass -> 6x faster!)
- * - Strictly calibrated below HDR bloom washout so the walnut credenza & album covers stay razor sharp!
+ * Kyoto Bamboo Dreamworld (v6.2 — Arashiyama Misty Sanctuary Depth Overhaul):
+ * - Opens up a tranquil, receding misty bamboo clearing ("near sparse, mid lush, far dissolved in mist")
+ *   breaking the flat foreground green wall while preserving all 4 sculpted Tripo Kyoto models!
+ * - Backlit Subsurface Scattering (SSS) + exponential height-mist on bamboo foliage so sunlit emerald
+ *   light genuinely filters through the grove!
+ * - Adds 65 spiraling 3D falling bamboo leaves drifting across golden Tyndall sunbeams + HDR-safe mirror pond!
  */
 export class KyotoBambooWorld implements IDreamworldScene {
   public readonly id = 'kyoto-sunny' as const;
   public readonly root = new THREE.Group();
 
-  private tripoHeroGroup = new THREE.Group(); // Lanterns + foreground moss rocks (included in mirror reflection!)
-  private tripoForestGroup = new THREE.Group(); // High-poly bamboo clusters (skipped during reflector sub-pass for 60 FPS!)
+  private tripoHeroGroup = new THREE.Group();
+  private tripoForestGroup = new THREE.Group();
   private skyMat: THREE.ShaderMaterial;
   private mirrorReflector: Reflector;
   private groundMat: THREE.ShaderMaterial;
   private groundMesh: THREE.Mesh;
 
   private sunbeamMats: THREE.ShaderMaterial[] = [];
-  private windUniforms: Array<{ value: number }> = [];
+  private windUniform = { value: 0 };
   private lanternLights: THREE.PointLight[] = [];
   private lanternFlameMats: THREE.MeshStandardMaterial[] = [];
   private mistPlanes: Array<{
@@ -293,21 +261,27 @@ export class KyotoBambooWorld implements IDreamworldScene {
     phase: number;
     baseOpacity: number;
   }> = [];
+
+  private leafInst: THREE.InstancedMesh;
+  private leafMat: THREE.MeshStandardMaterial;
+  private leafStates: FallingLeafState[] = [];
+  private leafDummy = new THREE.Object3D();
+
   private sporePoints: THREE.Points;
   private sporeMat: THREE.PointsMaterial;
   private sporeBasePos: Float32Array;
-  private totalSporeCount = 160;
+  private totalSporeCount = 150;
 
   private assetsReady = false;
   private disposed = false;
 
   constructor() {
-    this.root.name = 'dreamworld-kyoto-bamboo-tripo';
+    this.root.name = 'dreamworld-kyoto-bamboo-v62';
     this.root.visible = false;
 
     const rnd = createSeededRandom(20261218);
 
-    // 1. 360° Arashiyama Dawn-Mist Dreamcore Sky Dome
+    // 1. 360° Ethereal Arashiyama Morning-Mist Sky Dome
     this.skyMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -320,43 +294,28 @@ export class KyotoBambooWorld implements IDreamworldScene {
       transparent: true,
       depthWrite: false,
     });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(70, 48, 32), this.skyMat);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(72, 48, 32), this.skyMat);
     skyDome.renderOrder = -12;
     this.root.add(skyDome);
 
-    // 2. Real-Time Physical Ruriko-in Zen Mirror Pond Reflector (HDR-safe shader: ZERO bloom explosions from any angle!)
-    const mirrorGeo = new THREE.CircleGeometry(22, 40);
-    this.mirrorReflector = new Reflector(mirrorGeo, {
-      clipBias: 0.004,
-      textureWidth: 384,
-      textureHeight: 384,
-      color: 0x5c826a,
-      shader: SAFE_MIRROR_SHADER,
-    });
-    this.mirrorReflector.rotation.x = -Math.PI / 2;
-    this.mirrorReflector.position.y = -0.008;
-    this.mirrorReflector.visible = false;
-
-    // Performance magic: temporarily hide dense 1.5M-tri bamboo forest during the 384x384 mirror reflection sub-pass
-    // (the photographic bamboo ring + sky dome + credenza + spinning vinyl + lanterns still reflect crisply at 6x FPS!)
-    const origReflectorRender = this.mirrorReflector.onBeforeRender;
-    this.mirrorReflector.onBeforeRender = (renderer, scene, camera, geometry, material, group) => {
-      const wasForestVis = this.tripoForestGroup.visible;
-      this.tripoForestGroup.visible = false;
-      origReflectorRender.call(this.mirrorReflector, renderer, scene, camera, geometry, material, group);
-      this.tripoForestGroup.visible = wasForestVis;
-    };
+    // 2. Real-Time Physical HDR-Safe Ruriko-in Zen Mirror Pond Reflector (y = -0.008)
+    this.mirrorReflector = createSafeHdrReflector(
+      new THREE.CircleGeometry(22, 40),
+      0x5a8268,
+      [this.tripoForestGroup],
+      384
+    );
     this.root.add(this.mirrorReflector);
 
-    // 4. Translucent Rippling Mirror-Water & Velvet Moss Garden Ground Overlay (y = -0.003)
-    const groundGeo = new THREE.PlaneGeometry(92, 92, 48, 48);
+    // 3. Translucent Rippling Mirror-Water & Velvet Moss Garden Ground Overlay (y = -0.003)
+    const groundGeo = new THREE.PlaneGeometry(92, 92, 32, 32);
     groundGeo.rotateX(-Math.PI / 2);
     this.groundMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uBlend: { value: 0 },
         uAudioEnergy: { value: 0 },
-        uFogColor: { value: new THREE.Color(DREAMWORLD_MOODS['kyoto-sunny'].fogColor) },
+        uFogColor: { value: new THREE.Color('#234232') },
       },
       vertexShader: ZEN_MIRROR_MOSS_VERT,
       fragmentShader: ZEN_MIRROR_MOSS_FRAG,
@@ -371,13 +330,13 @@ export class KyotoBambooWorld implements IDreamworldScene {
     this.tripoForestGroup.name = 'tripo-kyoto-bamboo-forest';
     this.root.add(this.tripoHeroGroup, this.tripoForestGroup);
 
-    // 5. Volumetric Golden Tyndall Sunbeams slanting softly behind the credenza through bamboo gaps
+    // 4. Volumetric Golden Tyndall Sunbeams slanting softly across the open bamboo clearing
     const beamSpecs: Array<[number, number, number, number, number, number]> = [
-      [-6.8, 6.2, -6.2, 2.6, 13.0, -0.34],
-      [-3.8, 6.6, -11.5, 3.0, 14.0, -0.32],
-      [5.2, 6.4, -6.4, 2.6, 13.0, -0.36],
-      [7.8, 6.6, -9.8, 3.2, 14.0, -0.35],
-      [1.2, 7.8, -15.5, 3.6, 15.0, -0.33],
+      [-6.8, 6.4, -7.2, 2.8, 13.5, -0.34],
+      [-3.4, 6.8, -13.0, 3.2, 14.5, -0.32],
+      [4.8, 6.5, -7.8, 2.8, 13.5, -0.36],
+      [8.2, 6.8, -11.5, 3.4, 14.5, -0.35],
+      [0.8, 7.6, -18.0, 4.0, 15.5, -0.33],
     ];
     beamSpecs.forEach(([bx, by, bz, bw, bh, rotZ], idx) => {
       const bMat = new THREE.ShaderMaterial({
@@ -401,31 +360,61 @@ export class KyotoBambooWorld implements IDreamworldScene {
       this.root.add(beam);
     });
 
-    // 6. Layered Hazy Dreamcore Mist Ribbons behind the bamboo corridor (pure ethereal depth, NEVER veiling album covers!)
+    // 5. Layered Silky Celadon Morning-Mist Ribbons drifting between near, mid & far bamboo tiers
     const mistTex = createMistCloudTexture();
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 14; i++) {
       const mMat = new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: i % 2 === 0 ? '#90c8a5' : '#bfe2ca',
+        color: i % 2 === 0 ? '#8ac4a0' : '#c0e4cc',
         transparent: true,
         opacity: 0,
         depthWrite: false,
       });
-      const w = 11.0 + rnd() * 10.5;
-      const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.44), mMat);
-      const mx = (rnd() - 0.5) * 32.0;
-      mPlane.position.set(mx, 1.4 + rnd() * 3.8, -9.5 - rnd() * 16.0);
+      const w = 12.0 + rnd() * 12.0;
+      const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.42), mMat);
+      const mx = (rnd() - 0.5) * 34.0;
+      mPlane.position.set(mx, 1.3 + rnd() * 4.0, -8.5 - rnd() * 18.0);
       this.mistPlanes.push({
         mesh: mPlane,
         baseX: mx,
-        speed: 0.12 + rnd() * 0.16,
+        speed: 0.10 + rnd() * 0.15,
         phase: rnd() * Math.PI * 2,
-        baseOpacity: 0.13 + rnd() * 0.09,
+        baseOpacity: 0.14 + rnd() * 0.09,
       });
       this.root.add(mPlane);
     }
 
-    // 7. Floating Golden-Jade Forest Fireflies & Sunlit Pollen Spores
+    // 6. 65 Spiraling 3D Falling Bamboo Leaves fluttering gently through sunlit beams!
+    const leafShape = new THREE.Shape();
+    leafShape.moveTo(0, 0);
+    leafShape.quadraticCurveTo(0.045, 0.11, 0, 0.26);
+    leafShape.quadraticCurveTo(-0.045, 0.11, 0, 0);
+    const leafGeo = new THREE.ShapeGeometry(leafShape, 5);
+    this.leafMat = new THREE.MeshStandardMaterial({
+      color: '#76b858',
+      emissive: '#3c6e26',
+      emissiveIntensity: 0.35,
+      roughness: 0.48,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+    });
+    const leafCount = 65;
+    this.leafInst = new THREE.InstancedMesh(leafGeo, this.leafMat, leafCount);
+    for (let i = 0; i < leafCount; i++) {
+      this.leafStates.push({
+        x: (rnd() - 0.5) * 20.0,
+        y: 0.5 + rnd() * 10.5,
+        z: -16.0 + rnd() * 18.0,
+        fallSpeed: 0.38 + rnd() * 0.42,
+        driftPhase: rnd() * Math.PI * 2,
+        spinSpeed: 1.1 + rnd() * 1.4,
+        scale: 0.65 + rnd() * 0.65,
+      });
+    }
+    this.root.add(this.leafInst);
+
+    // 7. Floating Sunlit Forest Fireflies & Golden Pollen Spores
     const sporePos = new Float32Array(this.totalSporeCount * 3);
     this.sporeBasePos = new Float32Array(this.totalSporeCount * 3);
     for (let i = 0; i < this.totalSporeCount; i++) {
@@ -444,10 +433,10 @@ export class KyotoBambooWorld implements IDreamworldScene {
     this.sporeMat = new THREE.PointsMaterial({
       map: createSoftGlowSpriteTexture(
         'rgba(255, 254, 224, 1.0)',
-        'rgba(210, 245, 148, 0.62)',
+        'rgba(210, 245, 148, 0.60)',
         'rgba(165, 225, 120, 0.0)'
       ),
-      size: 0.098,
+      size: 0.095,
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -456,7 +445,7 @@ export class KyotoBambooWorld implements IDreamworldScene {
     this.sporePoints = new THREE.Points(sporeGeo, this.sporeMat);
     this.root.add(this.sporePoints);
 
-    // 8. Asynchronously load & stage Kimi's 4 Tripo 3D High-Poly Compressed GLB Models
+    // 8. Stage Kimi's 4 Tripo Kyoto Models with Layered Misty Depth & Backlit SSS
     void this.populateTripoAssets(rnd);
   }
 
@@ -475,16 +464,24 @@ export class KyotoBambooWorld implements IDreamworldScene {
 
       // --- A. 3 Hero Sculpted Tripo Kasuga Stone Lanterns ---
       const lanternMat = lanternAsset.material.clone();
-      lanternMat.roughness = 0.88;
-      lanternMat.envMapIntensity = 0.72;
+      lanternMat.roughness = 0.86;
+      lanternMat.envMapIntensity = 0.42;
+      attachDreamcoreAtmosphere(lanternMat, {
+        fogColor: '#224030',
+        fogDensity: 0.028,
+        heightFogY: 2.2,
+        heightFogStrength: 0.40,
+        sunDir: [0.42, 0.48, -0.77],
+        sunGlowColor: '#ffdfa0',
+        sunGlowStrength: 0.36,
+        rimColor: '#c2f0c8',
+        rimStrength: 0.24,
+      });
 
       const lanternSpecs: Array<{ x: number; z: number; h: number; rotY: number; lightPower: number }> = [
-        // Foreground Right Hero Lantern proudly visible beside the right monitor speaker
-        { x: 4.78, z: -2.55, h: 2.58, rotY: -0.34, lightPower: 2.8 },
-        // Midground Left Lantern balancing the left shore of the mirror pond
-        { x: -5.25, z: -5.45, h: 2.42, rotY: 0.42, lightPower: 2.3 },
-        // Deep Sanctuary Lantern glowing warmly in the receding bamboo mist
-        { x: 3.85, z: -12.6, h: 2.25, rotY: -0.25, lightPower: 1.75 },
+        { x: 4.95, z: -2.65, h: 2.58, rotY: -0.34, lightPower: 2.7 },
+        { x: -5.55, z: -5.85, h: 2.42, rotY: 0.42, lightPower: 2.2 },
+        { x: 4.2, z: -13.6, h: 2.28, rotY: -0.25, lightPower: 1.75 },
       ];
 
       const flameGeo = new THREE.SphereGeometry(0.08, 14, 12);
@@ -503,7 +500,7 @@ export class KyotoBambooWorld implements IDreamworldScene {
         const flameMat = new THREE.MeshStandardMaterial({
           color: '#fff4d4',
           emissive: '#ff9628',
-          emissiveIntensity: 2.6,
+          emissiveIntensity: 2.5,
           roughness: 0.25,
         });
         this.lanternFlameMats.push(flameMat);
@@ -512,7 +509,7 @@ export class KyotoBambooWorld implements IDreamworldScene {
         flame.position.set(0, flameY, 0);
         lGroup.add(flame);
 
-        const light = new THREE.PointLight('#ff9d3b', 0, 11.0, 1.42);
+        const light = new THREE.PointLight('#ff9d3b', 0, 11.0, 1.44);
         light.position.set(0, flameY + 0.04, 0.05);
         light.userData.baseIntensity = spec.lightPower;
         lGroup.add(light);
@@ -521,141 +518,170 @@ export class KyotoBambooWorld implements IDreamworldScene {
         this.tripoHeroGroup.add(lGroup);
       }
 
-      // --- B. Curated Sculpted Tripo Bamboo Grove A (18 art-directed towering clusters -> rich cathedral depth at silky 60 FPS!) ---
+      // --- B. Backlit Subsurface Bamboo Groves A & B (Near Sparse, Mid Cathedral, Far Dissolved in Mist!) ---
       const bambooAMat = bambooA.material.clone();
-      bambooAMat.roughness = 0.56;
-      bambooAMat.envMapIntensity = 0.68;
-      const windA = { value: 0 };
-      this.windUniforms.push(windA);
-      attachFoliageWindSway(bambooAMat, windA, 0.022);
-
-      const bambooTints = [
-        new THREE.Color('#eef7e4'),
-        new THREE.Color('#ddeed0'),
-        new THREE.Color('#f4f2da'),
-        new THREE.Color('#d2e6c8'),
-      ];
-
-      // Art-directed cathedral bamboo framing (strictly preserving central vinyl/lyrics corridor & orbit clearance!)
-      const bambooAPlacements: Array<[number, number, number, number]> = [
-        // Left Foreground & Midground Cathedral Grove
-        [-5.6, -1.8, 11.2, 0.4],
-        [-7.6, -4.0, 12.2, 1.9],
-        [-5.4, -8.8, 11.8, 2.8],
-        [-9.8, -7.8, 12.8, 0.9],
-        [-12.2, -3.5, 12.2, 3.6],
-        [-11.5, -13.2, 13.4, 1.3],
-        [-13.8, -9.2, 12.6, 2.1],
-        [-14.6, 0.4, 11.8, 4.2],
-        // Right Foreground & Midground Cathedral Grove (keeps generous viewing pocket around right stone lantern!)
-        [7.4, -2.0, 11.6, 2.1],
-        [6.4, -6.2, 12.0, 0.7],
-        [9.6, -4.8, 12.6, 4.1],
-        [5.6, -10.2, 12.2, 1.5],
-        [12.2, -3.8, 12.4, 2.9],
-        [11.2, -13.4, 13.4, 0.3],
-        [14.2, -8.8, 12.6, 1.4],
-        [14.6, 0.6, 11.8, 3.7],
-        // Deep Misty Background Bamboo Curtain framing the central misty vista
-        [-7.5, -15.8, 13.2, 2.4],
-        [-3.9, -17.2, 12.8, 0.8],
-        [4.2, -16.8, 13.0, 3.2],
-        [7.8, -15.6, 13.2, 1.7],
-        [-1.8, -20.8, 13.6, 4.4],
-        [1.9, -21.2, 13.6, 2.6],
-      ];
-
-      const instBambooA = new THREE.InstancedMesh(bambooA.geometry, bambooAMat, bambooAPlacements.length);
-      bambooAPlacements.forEach(([x, z, h, rotY], idx) => {
-        const sx = h * (0.48 + rnd() * 0.08);
-        dummy.position.set(x, -0.08, z);
-        dummy.rotation.set((rnd() - 0.5) * 0.04, rotY, (rnd() - 0.5) * 0.04);
-        dummy.scale.set(sx, h, sx);
-        dummy.updateMatrix();
-        instBambooA.setMatrixAt(idx, dummy.matrix);
-        instBambooA.setColorAt(idx, bambooTints[idx % bambooTints.length]);
+      bambooAMat.roughness = 0.54;
+      bambooAMat.envMapIntensity = 0.36;
+      attachDreamcoreAtmosphere(bambooAMat, {
+        fogColor: '#254635',
+        fogDensity: 0.036,
+        heightFogY: 3.6,
+        heightFogStrength: 0.56,
+        sunDir: [0.42, 0.48, -0.77],
+        sunGlowColor: '#f5e2a4',
+        sunGlowStrength: 0.55,
+        rimColor: '#98ea8c',
+        rimStrength: 0.28,
+        sssColor: '#8cf058',
+        sssStrength: 0.42,
+        windTimeUniform: this.windUniform,
+        windAmp: 0.022,
       });
-      instBambooA.instanceMatrix.needsUpdate = true;
-      if (instBambooA.instanceColor) instBambooA.instanceColor.needsUpdate = true;
-      this.tripoForestGroup.add(instBambooA);
 
-      // --- C. Graceful Arching-Tip Tripo Bamboo Grove B (12 curated arching leafy canopy clusters!) ---
       const bambooBMat = bambooB.material.clone();
       bambooBMat.roughness = 0.54;
-      bambooBMat.envMapIntensity = 0.70;
-      const windB = { value: 0 };
-      this.windUniforms.push(windB);
-      attachFoliageWindSway(bambooBMat, windB, 0.028);
+      bambooBMat.envMapIntensity = 0.36;
+      attachDreamcoreAtmosphere(bambooBMat, {
+        fogColor: '#254635',
+        fogDensity: 0.036,
+        heightFogY: 3.6,
+        heightFogStrength: 0.56,
+        sunDir: [0.42, 0.48, -0.77],
+        sunGlowColor: '#f5e2a4',
+        sunGlowStrength: 0.55,
+        rimColor: '#98ea8c',
+        rimStrength: 0.28,
+        sssColor: '#8cf058',
+        sssStrength: 0.42,
+        windTimeUniform: this.windUniform,
+        windAmp: 0.026,
+      });
+
+      const bambooTints = [
+        new THREE.Color('#edf7e2'),
+        new THREE.Color('#daecd0'),
+        new THREE.Color('#f4f2da'),
+        new THREE.Color('#cee4c6'),
+      ];
+
+      // Opened-up Arashiyama clearing: pushes inner foreground bamboo outward so misty depth shines!
+      const bambooAPlacements: Array<[number, number, number, number]> = [
+        // Left receding misty tiers
+        [-7.4, -2.4, 11.4, 0.4],
+        [-9.2, -6.2, 12.6, 1.9],
+        [-7.6, -11.4, 12.2, 2.8],
+        [-12.2, -9.8, 13.4, 0.9],
+        [-14.2, -3.8, 12.2, 3.6],
+        [-12.8, -16.8, 14.0, 1.3],
+        [-16.2, -13.2, 13.6, 2.1],
+        [-8.6, -20.5, 13.8, 4.1],
+        // Right receding misty tiers (generous open air around foreground stone lantern)
+        [7.8, -3.0, 11.6, 1.2],
+        [9.8, -7.2, 12.8, 3.1],
+        [7.6, -12.6, 12.4, 0.5],
+        [12.6, -10.8, 13.6, 2.5],
+        [14.6, -4.4, 12.2, 4.4],
+        [13.4, -17.6, 14.2, 1.7],
+        [16.8, -13.8, 13.8, 3.8],
+        [9.0, -21.5, 13.8, 0.8],
+        // Far misty sanctuary backdrop (dissolving gently into celadon morning haze!)
+        [-4.2, -24.5, 14.5, 2.2],
+        [4.6, -25.2, 14.5, 1.1],
+      ];
+
+      const bambooAInst = new THREE.InstancedMesh(
+        bambooA.geometry,
+        bambooAMat,
+        bambooAPlacements.length
+      );
+      bambooAPlacements.forEach(([x, z, h, rotY], i) => {
+        const wScale = h * (0.9 + rnd() * 0.16);
+        dummy.position.set(x, -0.08, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.04, rotY, (rnd() - 0.5) * 0.05);
+        dummy.scale.set(wScale, h, wScale);
+        dummy.updateMatrix();
+        bambooAInst.setMatrixAt(i, dummy.matrix);
+        bambooAInst.setColorAt(i, bambooTints[i % bambooTints.length]);
+      });
+      bambooAInst.instanceMatrix.needsUpdate = true;
+      if (bambooAInst.instanceColor) bambooAInst.instanceColor.needsUpdate = true;
+      this.tripoForestGroup.add(bambooAInst);
 
       const bambooBPlacements: Array<[number, number, number, number]> = [
-        [-4.9, -3.4, 7.2, 0.8],
-        [-7.2, -1.2, 8.0, 2.3],
-        [-8.4, -6.4, 8.8, 3.9],
-        [-4.4, -12.0, 8.2, 1.1],
-        [-10.4, -10.2, 9.2, 4.7],
-        [6.6, -4.2, 7.6, -0.7],
-        [6.8, -0.8, 7.2, 2.6],
-        [8.6, -7.8, 8.8, 1.6],
-        [4.8, -14.2, 8.4, 3.1],
-        [10.6, -10.5, 9.2, 0.5],
-        [-5.6, -17.8, 9.4, 2.0],
-        [5.8, -18.2, 9.4, 3.8],
+        [-10.6, -3.4, 11.2, 0.7],
+        [-8.4, -8.8, 11.8, 2.4],
+        [-11.4, -14.2, 13.0, 3.9],
+        [-15.2, -7.8, 12.6, 1.5],
+        [-6.6, -17.6, 13.2, 4.8],
+        [11.0, -4.2, 11.4, 1.8],
+        [8.8, -9.6, 12.0, 3.5],
+        [11.8, -15.0, 13.2, 0.4],
+        [15.6, -8.4, 12.8, 2.7],
+        [6.8, -18.4, 13.4, 5.1],
       ];
 
-      const instBambooB = new THREE.InstancedMesh(bambooB.geometry, bambooBMat, bambooBPlacements.length);
-      bambooBPlacements.forEach(([x, z, h, rotY], idx) => {
-        const sx = h * (0.64 + rnd() * 0.1);
-        dummy.position.set(x, -0.06, z);
-        dummy.rotation.set((rnd() - 0.5) * 0.05, rotY, (rnd() - 0.5) * 0.05);
-        dummy.scale.set(sx, h, sx);
+      const bambooBInst = new THREE.InstancedMesh(
+        bambooB.geometry,
+        bambooBMat,
+        bambooBPlacements.length
+      );
+      bambooBPlacements.forEach(([x, z, h, rotY], i) => {
+        const wScale = h * (0.92 + rnd() * 0.18);
+        dummy.position.set(x, -0.08, z);
+        dummy.rotation.set((rnd() - 0.5) * 0.04, rotY, (rnd() - 0.5) * 0.05);
+        dummy.scale.set(wScale, h, wScale);
         dummy.updateMatrix();
-        instBambooB.setMatrixAt(idx, dummy.matrix);
-        instBambooB.setColorAt(idx, bambooTints[(idx + 1) % bambooTints.length]);
+        bambooBInst.setMatrixAt(i, dummy.matrix);
+        bambooBInst.setColorAt(i, bambooTints[(i + 1) % bambooTints.length]);
       });
-      instBambooB.instanceMatrix.needsUpdate = true;
-      if (instBambooB.instanceColor) instBambooB.instanceColor.needsUpdate = true;
-      this.tripoForestGroup.add(instBambooB);
+      bambooBInst.instanceMatrix.needsUpdate = true;
+      if (bambooBInst.instanceColor) bambooBInst.instanceColor.needsUpdate = true;
+      this.tripoForestGroup.add(bambooBInst);
 
-      // --- D. 12 Curated Sculpted Tripo Mossy Basalt Rocks & 3D Ferns framing the Mirror Pond ---
-      const rocksMat = mossRocks.material.clone();
-      rocksMat.roughness = 0.86;
-      rocksMat.envMapIntensity = 0.74;
+      // --- C. Sculpted Damp Mossy Kyoto Boulders & Ferns ---
+      const rockMat = mossRocks.material.clone();
+      rockMat.roughness = 0.84;
+      rockMat.envMapIntensity = 0.36;
+      attachDreamcoreAtmosphere(rockMat, {
+        fogColor: '#224030',
+        fogDensity: 0.030,
+        heightFogY: 1.8,
+        heightFogStrength: 0.44,
+        sunDir: [0.42, 0.48, -0.77],
+        sunGlowColor: '#f2e0a2',
+        sunGlowStrength: 0.35,
+        rimColor: '#a2dc9e',
+        rimStrength: 0.22,
+      });
 
       const rockPlacements: Array<[number, number, number, number]> = [
-        // Foreground flanking pond shore rocks & 3D ferns (crisp sculptural framing!)
-        [6.15, -1.55, 1.42, 0.5],
-        [4.15, -4.45, 1.24, 2.2],
-        [5.65, 1.35, 1.18, 4.1],
-        [-4.95, -2.45, 1.48, 1.1],
-        [-6.65, -4.05, 1.72, 3.4],
-        [-5.45, 1.25, 1.22, 5.2],
-        // Midground & receding garden path rocks
-        [-4.2, -7.4, 1.38, 0.3],
-        [3.8, -8.4, 1.34, 2.7],
-        [-8.2, -1.5, 1.92, 1.8],
-        [8.4, -5.6, 1.96, 4.6],
-        [-3.2, -12.2, 1.52, 2.1],
-        [3.0, -12.6, 1.54, 0.9],
+        [6.0, -3.5, 1.38, 0.5],
+        [5.2, -0.9, 1.15, 2.1],
+        [-5.8, -2.5, 1.34, 1.2],
+        [-6.9, -4.6, 1.56, 3.4],
+        [7.4, -7.8, 1.65, 2.6],
+        [-7.6, -9.2, 1.72, 0.8],
+        [5.0, -11.4, 1.48, 4.1],
+        [-5.2, -13.2, 1.56, 1.9],
+        [9.4, -2.8, 1.82, 3.8],
+        [-9.6, -2.0, 1.78, 5.2],
       ];
 
-      const instRocks = new THREE.InstancedMesh(mossRocks.geometry, rocksMat, rockPlacements.length);
-      instRocks.castShadow = true;
-      instRocks.receiveShadow = true;
-      rockPlacements.forEach(([rx, rz, rh, rotY], idx) => {
-        dummy.position.set(rx, -0.04, rz);
+      const rockInst = new THREE.InstancedMesh(mossRocks.geometry, rockMat, rockPlacements.length);
+      rockPlacements.forEach(([x, z, scale, rotY], i) => {
+        dummy.position.set(x, -0.05, z);
         dummy.rotation.set(0, rotY, 0);
-        dummy.scale.set(rh * 1.14, rh, rh * 1.1);
+        dummy.scale.set(scale * 1.15, scale * 0.84, scale * 1.1);
         dummy.updateMatrix();
-        instRocks.setMatrixAt(idx, dummy.matrix);
-        instRocks.setColorAt(idx, new THREE.Color('#ffffff').multiplyScalar(0.86 + rnd() * 0.18));
+        rockInst.setMatrixAt(i, dummy.matrix);
       });
-      instRocks.instanceMatrix.needsUpdate = true;
-      if (instRocks.instanceColor) instRocks.instanceColor.needsUpdate = true;
-      this.tripoHeroGroup.add(instRocks);
+      rockInst.instanceMatrix.needsUpdate = true;
+      rockInst.receiveShadow = true;
+      this.tripoHeroGroup.add(rockInst);
 
       this.assetsReady = true;
     } catch (err) {
-      console.error('[KyotoBambooWorld] Failed to load Tripo GLB assets:', err);
+      console.error('[KyotoBambooWorld] Failed to load Tripo GLB models:', err);
     }
   }
 
@@ -668,15 +694,10 @@ export class KyotoBambooWorld implements IDreamworldScene {
   }
 
   public update(ctx: DreamworldUpdateContext): void {
-    const { elapsed, blend, audioEnergy, qualityScale } = ctx;
-    if (blend <= 0.002) {
-      this.root.visible = false;
-      this.mirrorReflector.visible = false;
-      for (const l of this.lanternLights) l.intensity = 0;
-      return;
-    }
+    const { dt, elapsed, blend, audioEnergy, qualityScale } = ctx;
+    this.root.visible = blend > 0.004;
+    if (!this.root.visible) return;
 
-    this.root.visible = true;
     const ease = smoothstep01(blend);
     const e = Math.max(0, Math.min(1, audioEnergy));
 
@@ -697,9 +718,7 @@ export class KyotoBambooWorld implements IDreamworldScene {
     this.tripoForestGroup.position.y = riseY;
     this.tripoForestGroup.visible = ease > 0.05;
 
-    for (const u of this.windUniforms) {
-      u.value = elapsed;
-    }
+    this.windUniform.value = elapsed;
 
     for (const bm of this.sunbeamMats) {
       bm.uniforms.uTime.value = elapsed;
@@ -722,7 +741,31 @@ export class KyotoBambooWorld implements IDreamworldScene {
       (m.mesh.material as THREE.MeshBasicMaterial).opacity = m.baseOpacity * ease;
     }
 
-    this.sporeMat.opacity = (0.52 + e * 0.2) * ease;
+    // Animate 65 gently spiraling 3D falling bamboo leaves!
+    const stepDt = Math.min(dt, 0.05);
+    this.leafMat.opacity = 0.88 * ease;
+    this.leafInst.visible = ease > 0.06;
+    const leafActive = Math.floor(this.leafStates.length * Math.max(0.5, qualityScale));
+    this.leafInst.count = leafActive;
+    for (let i = 0; i < leafActive; i++) {
+      const lf = this.leafStates[i];
+      lf.y -= lf.fallSpeed * stepDt;
+      if (lf.y < 0.05) lf.y = 10.6;
+      const px = lf.x + Math.sin(elapsed * 0.72 + lf.driftPhase) * 1.15;
+      const pz = lf.z + Math.cos(elapsed * 0.56 + lf.driftPhase) * 0.85;
+      this.leafDummy.position.set(px, lf.y, pz);
+      this.leafDummy.rotation.set(
+        elapsed * lf.spinSpeed * 0.6 + lf.driftPhase,
+        elapsed * lf.spinSpeed,
+        Math.sin(elapsed * 1.4 + lf.driftPhase) * 0.9
+      );
+      this.leafDummy.scale.setScalar(lf.scale);
+      this.leafDummy.updateMatrix();
+      this.leafInst.setMatrixAt(i, this.leafDummy.matrix);
+    }
+    this.leafInst.instanceMatrix.needsUpdate = true;
+
+    this.sporeMat.opacity = (0.48 + e * 0.2) * ease;
     const activeCount = Math.floor(this.totalSporeCount * Math.max(0.45, qualityScale));
     this.sporePoints.geometry.setDrawRange(0, activeCount);
     const posAttr = this.sporePoints.geometry.getAttribute('position') as THREE.BufferAttribute;

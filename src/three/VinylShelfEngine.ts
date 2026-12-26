@@ -546,9 +546,51 @@ export class VinylShelfEngine {
         THREE.MathUtils.lerp(this.roomMood.bloomStrength, dreamMood.bloomStrength, ease),
         lerpAlpha
       );
+
+      // Dynamically dial down indoor studio softbox IBL so night/dreamworld Tripo meshes gain moody cinematic contrast!
+      const targetEnvInt = THREE.MathUtils.lerp(0.72, dreamMood.envIntensity ?? 0.34, ease);
+      this.scene.environmentIntensity = THREE.MathUtils.lerp(
+        this.scene.environmentIntensity,
+        targetEnvInt,
+        lerpAlpha
+      );
+
+      const kp = dreamMood.keyPos ?? [3.8, 6.2, 5.4];
+      this.keyLight.position.x = THREE.MathUtils.lerp(
+        this.keyLight.position.x,
+        THREE.MathUtils.lerp(3.8, kp[0], ease),
+        lerpAlpha
+      );
+      this.keyLight.position.y = THREE.MathUtils.lerp(
+        this.keyLight.position.y,
+        THREE.MathUtils.lerp(6.2, kp[1], ease),
+        lerpAlpha
+      );
+      this.keyLight.position.z = THREE.MathUtils.lerp(
+        this.keyLight.position.z,
+        THREE.MathUtils.lerp(5.4, kp[2], ease),
+        lerpAlpha
+      );
+
+      // Swing rimLight behind the credenza during Dreamworld so it sculpts true backlit edges
+      // without ever triggering a frontal white specular square hotspot on glossy album covers!
+      this.rimLight.position.x = THREE.MathUtils.lerp(this.rimLight.position.x, THREE.MathUtils.lerp(-4.6, -5.4, ease), lerpAlpha);
+      this.rimLight.position.y = THREE.MathUtils.lerp(this.rimLight.position.y, THREE.MathUtils.lerp(4.2, 4.8, ease), lerpAlpha);
+      this.rimLight.position.z = THREE.MathUtils.lerp(this.rimLight.position.z, THREE.MathUtils.lerp(2.4, -5.6, ease), lerpAlpha);
     } else {
       // Classic v5.3.2 Obsidian Stage lighting & fog behavior
       this.heroBackdrop.setDreamworldVeil(false);
+      this.scene.environmentIntensity = THREE.MathUtils.lerp(
+        this.scene.environmentIntensity,
+        0.72,
+        lerpAlpha
+      );
+      this.keyLight.position.x = THREE.MathUtils.lerp(this.keyLight.position.x, 3.8, lerpAlpha);
+      this.keyLight.position.y = THREE.MathUtils.lerp(this.keyLight.position.y, 6.2, lerpAlpha);
+      this.keyLight.position.z = THREE.MathUtils.lerp(this.keyLight.position.z, 5.4, lerpAlpha);
+      this.rimLight.position.x = THREE.MathUtils.lerp(this.rimLight.position.x, -4.6, lerpAlpha);
+      this.rimLight.position.y = THREE.MathUtils.lerp(this.rimLight.position.y, 4.2, lerpAlpha);
+      this.rimLight.position.z = THREE.MathUtils.lerp(this.rimLight.position.z, 2.4, lerpAlpha);
       this.tmpColorA.set(this.roomMood.fogColor);
       if (this.scene.background instanceof THREE.Color) {
         this.scene.background.lerp(this.tmpColorA, lerpAlpha);

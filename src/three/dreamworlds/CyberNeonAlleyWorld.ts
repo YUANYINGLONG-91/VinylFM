@@ -6,6 +6,7 @@ import {
   type DreamworldUpdateContext,
   type IDreamworldScene,
 } from './DreamworldTypes';
+import { attachDreamcoreAtmosphere } from './DreamcoreAtmosphere';
 import {
   createCyberSignTexture,
   createMistCloudTexture,
@@ -60,10 +61,10 @@ const CYBER_SKY_FRAG = /* glsl */ `
     float h = clamp(dir.y, -0.15, 1.0);
     float az = atan(dir.x, -dir.z);
 
-    // Hazy dreamcore violet-cyan rain-alley smog sky
-    vec3 smogHorizon = vec3(0.14, 0.075, 0.24);
-    vec3 midIndigo = vec3(0.055, 0.038, 0.13);
-    vec3 deepZenith = vec3(0.018, 0.014, 0.050);
+    // Deep Blade Runner 2049 wet noir indigo-violet canyon smog sky
+    vec3 smogHorizon = vec3(0.115, 0.058, 0.205);
+    vec3 midIndigo = vec3(0.038, 0.026, 0.095);
+    vec3 deepZenith = vec3(0.010, 0.008, 0.030);
 
     vec3 col = mix(smogHorizon, midIndigo, smoothstep(-0.04, 0.34, h));
     col = mix(col, deepZenith, smoothstep(0.28, 0.88, h));
@@ -71,15 +72,15 @@ const CYBER_SKY_FRAG = /* glsl */ `
     float mist = fbm(vec2(az * 2.8 + uTime * 0.022, h * 5.0 + 1.1));
     float canyonGlow = exp(-pow(dir.x * 2.2, 2.0)) * smoothstep(0.58, 0.0, h) * step(dir.z, 0.15);
     vec3 neonHaze = mix(
-      vec3(0.76, 0.22, 0.88),
-      vec3(0.12, 0.76, 0.92),
+      vec3(0.74, 0.18, 0.88),
+      vec3(0.10, 0.76, 0.94),
       0.5 + 0.5 * sin(uTime * 0.32 + dir.x * 2.8)
     );
-    col += neonHaze * canyonGlow * (0.24 + mist * 0.18 + uAudioEnergy * 0.12);
+    col += neonHaze * canyonGlow * (0.24 + mist * 0.18 + uAudioEnergy * 0.14);
 
-    // Soft neon smog horizon veil blurring distant canyon walls smoothly
+    // Thick glowing neon smog veil blurring the distant rain canyon seamlessly
     float horizonBand = exp(-pow((h - 0.04) / 0.22, 2.0));
-    col += vec3(0.22, 0.11, 0.34) * horizonBand * (0.26 + mist * 0.20);
+    col += vec3(0.20, 0.095, 0.32) * horizonBand * (0.26 + mist * 0.22);
 
     col = min(col, vec3(0.84));
     gl_FragColor = vec4(col, uBlend);
@@ -130,7 +131,7 @@ const NEON_STREET_FRAG = /* glsl */ `
         float life = fract(t * (0.6 + h1 * 0.4) + h2);
         vec2 c = o + (vec2(h1, h2) - 0.5) * 0.6;
         float d = length(gv - c);
-        acc += exp(-pow((d - life * 0.45) / 0.032, 2.0)) * (1.0 - life) * smoothstep(0.0, 0.1, life);
+        acc += exp(-pow((d - life * 0.45) / 0.030, 2.0)) * (1.0 - life) * smoothstep(0.0, 0.1, life);
       }
     }
     return clamp(acc, 0.0, 1.0);
@@ -143,49 +144,70 @@ const NEON_STREET_FRAG = /* glsl */ `
     float dist = length(p);
     vec3 V = normalize(cameraPosition - vWorldPos);
 
-    float wet = smoothstep(0.28, 0.66, noise(p * 0.44) * 0.6 + noise(p * 1.4) * 0.4);
-    float rip = rainRipples(p * 1.25, uTime) * wet;
+    float wet = smoothstep(0.26, 0.64, noise(p * 0.44) * 0.6 + noise(p * 1.4) * 0.4);
+    float rip = rainRipples(p * 1.28, uTime) * wet;
 
     vec3 N = normalize(vec3(
       (noise(p * 5.0 + uTime * 0.24) - 0.5) * 0.09 + rip * 0.16,
       1.0,
       (noise(p * 5.0 - uTime * 0.24 + 6.0) - 0.5) * 0.09 + rip * 0.16
     ));
-    float fresnel = mix(0.18, 0.80, wet) * pow(1.0 - max(0.0, dot(N, V)), 2.5) + wet * 0.24;
+    float fresnel = mix(0.18, 0.82, wet) * pow(1.0 - max(0.0, dot(N, V)), 2.5) + wet * 0.24;
 
-    vec3 asphalt = vec3(0.022, 0.020, 0.038);
+    vec3 asphalt = vec3(0.018, 0.016, 0.032);
     vec2 tile = abs(fract(p * 0.65) - 0.5) / 0.02;
     float seam = 1.0 - clamp(min(tile.x, tile.y), 0.0, 1.0);
-    asphalt *= 1.0 - seam * 0.4;
+    asphalt *= 1.0 - seam * 0.42;
 
-    float leftMagenta = exp(-pow((p.x + 4.8) / 2.8, 2.0));
-    float rightCyan = exp(-pow((p.x - 4.8) / 2.8, 2.0));
+    float leftMagenta = exp(-pow((p.x + 5.2) / 3.0, 2.0));
+    float rightCyan = exp(-pow((p.x - 5.2) / 3.0, 2.0));
     float streakNoise = 0.65 + 0.35 * sin(p.y * 0.85 + noise(p * 2.1) * 4.2);
 
-    vec3 refl = vec3(0.05, 0.03, 0.11);
-    refl += vec3(0.92, 0.20, 0.84) * leftMagenta * streakNoise * (0.56 + uAudioEnergy * 0.18);
-    refl += vec3(0.12, 0.82, 0.96) * rightCyan * streakNoise * (0.56 + uAudioEnergy * 0.18);
+    vec3 refl = vec3(0.04, 0.025, 0.09);
+    refl += vec3(0.94, 0.18, 0.86) * leftMagenta * streakNoise * (0.58 + uAudioEnergy * 0.18);
+    refl += vec3(0.10, 0.84, 0.98) * rightCyan * streakNoise * (0.58 + uAudioEnergy * 0.18);
 
     vec3 col = mix(asphalt, refl, clamp(fresnel, 0.0, 0.88));
 
-    // Recessed subtle neon guide rails flanking the central listening avenue
-    float curbLine = exp(-pow((abs(p.x) - 5.3) / 0.08, 2.0)) * smoothstep(8.0, -24.0, p.y);
+    // Recessed subtle neon guide rails flanking the wet cyberpunk street
+    float curbLine = exp(-pow((abs(p.x) - 5.5) / 0.075, 2.0)) * smoothstep(8.0, -24.0, p.y);
     col += mix(vec3(0.92, 0.24, 0.86), vec3(0.14, 0.86, 0.96), step(0.0, p.x)) * curbLine * 0.72;
     col += mix(vec3(0.95, 0.38, 0.95), vec3(0.28, 0.90, 1.0), step(0.0, p.x)) * rip * 0.32;
 
     // Grounding shadow under walnut credenza
     vec2 sd = abs(p - vec2(0.0, 0.05));
     float underShelf = smoothstep(3.2, 2.3, sd.x) * smoothstep(1.05, 0.45, sd.y);
-    col *= mix(1.0, 0.42, underShelf);
+    col *= mix(1.0, 0.40, underShelf);
 
-    // Hazy neon rain-fog fade into distance
-    float fogFactor = smoothstep(8.5, 30.0, dist);
+    float fogFactor = smoothstep(9.0, 32.0, dist);
     col = mix(col, uFogColor, fogFactor * 0.92);
 
-    // Semi-translucent wet puddles reveal the real-time HDR-safe Reflector beneath!
     float mirrorWindow = smoothstep(15.0, 4.5, dist) * wet;
-    float alpha = mix(0.94, 0.48, mirrorWindow * 0.88) * smoothstep(46.0, 32.0, dist) * uBlend;
+    float alpha = mix(0.94, 0.46, mirrorWindow * 0.88) * smoothstep(48.0, 34.0, dist) * uBlend;
     gl_FragColor = vec4(min(col, vec3(0.82)), alpha);
+  }
+`;
+
+const SEARCHLIGHT_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const SEARCHLIGHT_FRAG = /* glsl */ `
+  precision highp float;
+  uniform vec3  uColor;
+  uniform float uBlend;
+  uniform float uAudioEnergy;
+  varying vec2  vUv;
+  void main() {
+    if (uBlend <= 0.002) discard;
+    float across = pow(max(0.0, sin(vUv.x * 3.14159265)), 2.4);
+    float along = smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.18, vUv.y);
+    float alpha = across * along * (0.14 + uAudioEnergy * 0.06) * uBlend;
+    gl_FragColor = vec4(uColor, alpha);
   }
 `;
 
@@ -216,16 +238,26 @@ const CYBER_RAIN_FRAG = /* glsl */ `
   void main() {
     if (uBlend <= 0.002) discard;
     vec3 c = mix(vec3(0.34, 0.90, 1.0), vec3(0.96, 0.42, 0.94), vHue);
-    gl_FragColor = vec4(c, vAlpha * 0.16 * uBlend);
+    gl_FragColor = vec4(c, vAlpha * 0.17 * uBlend);
   }
 `;
 
+/**
+ * Cyber Midnight Vinyl Bar Dreamworld (v6.2 — Wet Noir Blade Runner 2049 Overhaul):
+ * - Eliminates pale gray clay look by darkening & pushing Tripo brutalist hulls deeper into
+ *   violet-cyan volumetric rain mist with procedural glowing micro-windows & razor-sharp rim sheen!
+ * - Adds overhead industrial skybridge trusses, draped wet power cables, sweeping cyan/magenta
+ *   volumetric searchlight beams, and crisp holographic bilingual neon signs!
+ * - Calibrated foreground street kiosks (`cyber-street-props.glb`) with dark wet gunmetal finish
+ *   and zero album cover glare!
+ */
 export class CyberNeonAlleyWorld implements IDreamworldScene {
   public readonly id = 'neon-bar' as const;
   public readonly root = new THREE.Group();
 
   private tripoHeroGroup = new THREE.Group();
   private tripoCanyonGroup = new THREE.Group();
+  private architectureGroup = new THREE.Group();
   private signsGroup = new THREE.Group();
 
   private skyMat: THREE.ShaderMaterial;
@@ -234,8 +266,9 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
   private streetMesh: THREE.Mesh;
   private rainMat: THREE.ShaderMaterial;
   private rainMesh: THREE.Mesh;
-  private rainTotal = 260;
+  private rainTotal = 280;
 
+  private searchlights: Array<{ mesh: THREE.Mesh; mat: THREE.ShaderMaterial; baseRotZ: number; phase: number }> = [];
   private signMats: Array<{
     mat: THREE.MeshStandardMaterial;
     baseIntensity: number;
@@ -261,12 +294,12 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
   private disposed = false;
 
   constructor() {
-    this.root.name = 'dreamworld-cyber-neon-alley-tripo';
+    this.root.name = 'dreamworld-cyber-neon-alley-v62';
     this.root.visible = false;
 
     const rnd = createSeededRandom(2049);
 
-    // 1. Hazy Violet-Cyan Cyberpunk Rain Smog Sky Dome
+    // 1. Deep Noir Violet-Cyan Cyberpunk Smog Sky Dome
     this.skyMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
@@ -279,14 +312,14 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
       transparent: true,
       depthWrite: false,
     });
-    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(70, 48, 32), this.skyMat);
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(72, 48, 32), this.skyMat);
     skyDome.renderOrder = -12;
     this.root.add(skyDome);
 
     // 2. Real-Time Physical HDR-Safe Wet Neon Street Reflector (y = -0.008)
     this.mirrorReflector = createSafeHdrReflector(
       new THREE.CircleGeometry(24, 40),
-      0x644a8a,
+      0x5a4282,
       [this.tripoCanyonGroup],
       384
     );
@@ -313,31 +346,39 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
 
     this.tripoHeroGroup.name = 'tripo-cyber-street-props';
     this.tripoCanyonGroup.name = 'tripo-cyber-canyon-buildings';
-    this.root.add(this.tripoHeroGroup, this.tripoCanyonGroup, this.signsGroup);
+    this.root.add(
+      this.tripoHeroGroup,
+      this.tripoCanyonGroup,
+      this.architectureGroup,
+      this.signsGroup
+    );
 
-    // 4. Curated Holographic Neon Kanji/English Signs framing the misty canyon
+    // 4. Overhead Dark-Steel Skybridges, Draped Cables & Sweeping Volumetric Searchlights
+    this.buildOverheadArchitectureAndSearchlights();
+
+    // 5. Curated Holographic Neon Kanji/English Signs framing the misty canyon
     this.buildNeonSigns();
 
-    // 5. Layered Hazy Neon Smog Mist Ribbons + Rising Street Steam Plumes
+    // 6. Layered Hazy Neon Smog Mist Ribbons + Rising Street Steam Plumes
     const mistTex = createMistCloudTexture();
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 14; i++) {
       const mMat = new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: i % 2 === 0 ? '#a852d4' : '#32a8cc',
+        color: i % 2 === 0 ? '#9846c8' : '#269cc4',
         transparent: true,
         opacity: 0,
         depthWrite: false,
       });
-      const w = 12.0 + rnd() * 11.0;
+      const w = 13.0 + rnd() * 12.0;
       const mPlane = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.42), mMat);
-      const mx = (rnd() - 0.5) * 30.0;
-      mPlane.position.set(mx, 1.4 + rnd() * 4.4, -8.5 - rnd() * 18.0);
+      const mx = (rnd() - 0.5) * 32.0;
+      mPlane.position.set(mx, 1.6 + rnd() * 4.6, -9.0 - rnd() * 20.0);
       this.mistPlanes.push({
         mesh: mPlane,
         baseX: mx,
         speed: 0.12 + rnd() * 0.15,
         phase: rnd() * Math.PI * 2,
-        baseOpacity: 0.14 + rnd() * 0.08,
+        baseOpacity: 0.15 + rnd() * 0.08,
       });
       this.root.add(mPlane);
     }
@@ -345,29 +386,29 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
     for (let i = 0; i < 8; i++) {
       const sMat = new THREE.MeshBasicMaterial({
         map: mistTex,
-        color: i % 2 === 0 ? '#c868e8' : '#40d0f2',
+        color: i % 2 === 0 ? '#c860e8' : '#36ccf2',
         transparent: true,
         opacity: 0,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       });
-      const sPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 4.4), sMat);
+      const sPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 4.6), sMat);
       const side = i % 2 === 0 ? -1 : 1;
-      const sx = side * (5.2 + rnd() * 2.2);
+      const sx = side * (5.6 + rnd() * 2.4);
       const sy = 1.6 + rnd() * 1.4;
-      const sz = -4.2 - rnd() * 14.0;
+      const sz = -4.6 - rnd() * 14.0;
       sPlane.position.set(sx, sy, sz);
       this.steamPlanes.push({
         mesh: sPlane,
         baseY: sy,
-        speed: 0.32 + rnd() * 0.24,
+        speed: 0.30 + rnd() * 0.22,
         phase: rnd() * Math.PI * 2,
         baseOpacity: 0.11 + rnd() * 0.06,
       });
       this.root.add(sPlane);
     }
 
-    // 6. Magenta & Cyan Cyberpunk Rain Streaks
+    // 7. Magenta & Cyan Cyberpunk Rain Streaks
     const baseStreak = new THREE.PlaneGeometry(0.015, 0.72);
     const instGeo = new THREE.InstancedBufferGeometry();
     instGeo.index = baseStreak.index;
@@ -401,12 +442,88 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
     this.rainMesh.frustumCulled = false;
     this.root.add(this.rainMesh);
 
-    // 7. Load Kimi's 3 Tripo PBR Cyberpunk Assets
+    // 8. Load Kimi's 3 Tripo PBR Cyberpunk Assets
     void this.populateTripoAssets();
   }
 
+  private buildOverheadArchitectureAndSearchlights(): void {
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: '#11101b',
+      roughness: 0.42,
+      metalness: 0.82,
+      envMapIntensity: 0.35,
+    });
+    const stripCyan = new THREE.MeshStandardMaterial({
+      color: '#aaf6ff',
+      emissive: '#18e0ff',
+      emissiveIntensity: 1.9,
+      roughness: 0.25,
+    });
+    const stripMagenta = new THREE.MeshStandardMaterial({
+      color: '#ffc6fa',
+      emissive: '#ff34dc',
+      emissiveIntensity: 1.9,
+      roughness: 0.25,
+    });
+
+    // High dark-steel industrial skybridges receding in the upper canyon mist (well above giant vinyl!)
+    const bridgeSpecs: Array<{ y: number; z: number; span: number; stripMat: THREE.MeshStandardMaterial }> = [
+      { y: 11.2, z: -15.5, span: 23.0, stripMat: stripCyan },
+      { y: 12.6, z: -23.5, span: 25.0, stripMat: stripMagenta },
+    ];
+    for (const b of bridgeSpecs) {
+      const girder = new THREE.Mesh(new THREE.BoxGeometry(b.span, 0.72, 1.4), steelMat);
+      girder.position.set(0, b.y, b.z);
+      this.architectureGroup.add(girder);
+
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(b.span * 0.84, 0.06, 0.08), b.stripMat);
+      strip.position.set(0, b.y - 0.38, b.z + 0.68);
+      this.architectureGroup.add(strip);
+    }
+
+    // Draped catenary wet cyberpunk street cables framing the upper left/right corners
+    const cableMat = new THREE.MeshBasicMaterial({ color: '#0c0b16' });
+    const cableZList = [-9.5, -13.5, -18.5];
+    cableZList.forEach((cz, idx) => {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-12.5, 9.8 + idx * 0.6, cz),
+        new THREE.Vector3(-4.0, 8.8 + idx * 0.55, cz + 0.3),
+        new THREE.Vector3(4.0, 9.1 + idx * 0.5, cz - 0.2),
+        new THREE.Vector3(12.5, 10.2 + idx * 0.6, cz),
+      ]);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.032, 6, false), cableMat);
+      this.architectureGroup.add(tube);
+    });
+
+    // 2 Sweeping Blade Runner Volumetric Searchlight Cones cutting slowly through the distant smog sky!
+    const beamSpecs: Array<{ x: number; z: number; color: string; baseRotZ: number; phase: number }> = [
+      { x: -6.2, z: -24.0, color: '#24e0ff', baseRotZ: -0.32, phase: 0.0 },
+      { x: 6.4, z: -26.0, color: '#f444e2', baseRotZ: 0.28, phase: 2.1 },
+    ];
+    for (const bs of beamSpecs) {
+      const bMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(bs.color) },
+          uBlend: { value: 0 },
+          uAudioEnergy: { value: 0 },
+        },
+        vertexShader: SEARCHLIGHT_VERT,
+        fragmentShader: SEARCHLIGHT_FRAG,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 24.0), bMat);
+      beam.position.set(bs.x, 10.5, bs.z);
+      beam.rotation.z = bs.baseRotZ;
+      this.searchlights.push({ mesh: beam, mat: bMat, baseRotZ: bs.baseRotZ, phase: bs.phase });
+      this.architectureGroup.add(beam);
+    }
+  }
+
   private buildNeonSigns(): void {
-    const signSpecs: Array<{
+      const signSpecs: Array<{
       x: number;
       y: number;
       z: number;
@@ -421,37 +538,37 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
     }> = [
       {
         x: -7.1,
-        y: 5.4,
-        z: -6.2,
+        y: 5.2,
+        z: -6.4,
         w: 1.55,
-        h: 3.4,
-        rotY: 0.35,
+        h: 3.55,
+        rotY: 0.44,
         primary: '深夜黑胶',
         secondary: 'HI-FI',
-        color: '#ff48dc',
+        color: '#ff42dc',
         vertical: true,
-        lightColor: '#f440d0',
+        lightColor: '#f43cd0',
       },
       {
         x: 7.2,
-        y: 5.8,
+        y: 5.5,
         z: -7.4,
         w: 1.55,
-        h: 3.5,
-        rotY: -0.35,
+        h: 3.55,
+        rotY: -0.44,
         primary: '电音唱片',
         secondary: '24H',
-        color: '#26e8ff',
+        color: '#22e8ff',
         vertical: true,
-        lightColor: '#22d8f2',
+        lightColor: '#1ed8f2',
       },
       {
-        x: -7.6,
-        y: 7.4,
-        z: -13.5,
-        w: 3.4,
+        x: -7.4,
+        y: 7.2,
+        z: -13.6,
+        w: 3.5,
         h: 1.35,
-        rotY: 0.28,
+        rotY: 0.34,
         primary: 'VINYL FM',
         secondary: 'ANALOG',
         color: '#ff9038',
@@ -459,12 +576,12 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
         lightColor: '#ff8a30',
       },
       {
-        x: 7.8,
-        y: 7.6,
+        x: 7.5,
+        y: 7.4,
         z: -14.8,
-        w: 3.2,
-        h: 1.3,
-        rotY: -0.28,
+        w: 3.3,
+        h: 1.32,
+        rotY: -0.34,
         primary: '音律梦境',
         secondary: 'CLUB',
         color: '#c458ff',
@@ -474,9 +591,9 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
     ];
 
     const frameMat = new THREE.MeshStandardMaterial({
-      color: '#141222',
-      roughness: 0.45,
-      metalness: 0.78,
+      color: '#11101d',
+      roughness: 0.42,
+      metalness: 0.82,
     });
 
     signSpecs.forEach((spec, idx) => {
@@ -490,11 +607,11 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
         map: tex,
         emissiveMap: tex,
         emissive: new THREE.Color('#ffffff'),
-        emissiveIntensity: 1.45,
-        roughness: 0.25,
+        emissiveIntensity: 1.5,
+        roughness: 0.24,
         metalness: 0.1,
       });
-      this.signMats.push({ mat: faceMat, baseIntensity: 1.45, phase: idx * 1.7 });
+      this.signMats.push({ mat: faceMat, baseIntensity: 1.5, phase: idx * 1.7 });
 
       const group = new THREE.Group();
       group.position.set(spec.x, spec.y, spec.z);
@@ -510,9 +627,9 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
       ]);
       group.add(box);
 
-      const light = new THREE.PointLight(spec.lightColor, 0, 12.5, 1.45);
+      const light = new THREE.PointLight(spec.lightColor, 0, 13.0, 1.5);
       light.position.set(spec.x > 0 ? -0.9 : 0.9, -0.3, 0.7);
-      light.userData.baseIntensity = idx < 2 ? 2.6 : 1.7;
+      light.userData.baseIntensity = idx < 2 ? 2.4 : 1.7;
       group.add(light);
       this.neonLights.push(light);
 
@@ -532,16 +649,28 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
 
       const dummy = new THREE.Object3D();
 
-      // --- A. 3 Foreground/Midground Sculpted Cyber Street Vinyl Kiosk / Console Props ---
+      // --- A. 3 Dark Wet Gunmetal Street Vinyl Kiosks (pushed slightly further out, ZERO album cover glare!) ---
       const propMat = streetProps.material.clone();
-      propMat.roughness = 0.56;
-      propMat.metalness = 0.35;
-      propMat.envMapIntensity = 0.85;
+      propMat.roughness = 0.36;
+      propMat.metalness = 0.58;
+      propMat.envMapIntensity = 0.38;
+      attachDreamcoreAtmosphere(propMat, {
+        fogColor: '#140826',
+        fogDensity: 0.026,
+        heightFogY: 2.2,
+        heightFogStrength: 0.30,
+        sunDir: [-0.45, 0.45, -0.78],
+        sunGlowColor: '#b842e8',
+        sunGlowStrength: 0.38,
+        rimColor: '#2ce4ff',
+        rimStrength: 0.42,
+        albedoScale: 0.52,
+      });
 
       const propSpecs: Array<{ x: number; z: number; h: number; rotY: number; glowHex: string }> = [
-        { x: -5.35, z: -3.1, h: 2.45, rotY: 0.58, glowHex: '#ff44d8' },
-        { x: 5.45, z: -3.5, h: 2.5, rotY: -0.62, glowHex: '#24e4ff' },
-        { x: -5.9, z: -10.8, h: 2.35, rotY: 0.42, glowHex: '#b854ff' },
+        { x: -6.15, z: -3.85, h: 2.45, rotY: 0.62, glowHex: '#ff44d8' },
+        { x: 6.25, z: -4.2, h: 2.5, rotY: -0.66, glowHex: '#24e4ff' },
+        { x: -6.5, z: -11.4, h: 2.38, rotY: 0.44, glowHex: '#b854ff' },
       ];
 
       for (const spec of propSpecs) {
@@ -555,36 +684,60 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
         mesh.receiveShadow = true;
         pGroup.add(mesh);
 
-        const light = new THREE.PointLight(spec.glowHex, 0, 8.0, 1.6);
-        light.position.set(0, spec.h * 0.72, -0.15);
-        light.userData.baseIntensity = 1.15;
+        const light = new THREE.PointLight(spec.glowHex, 0, 7.8, 1.65);
+        light.position.set(0, spec.h * 0.72, -0.2);
+        light.userData.baseIntensity = 1.1;
         pGroup.add(light);
         this.neonLights.push(light);
 
         this.tripoHeroGroup.add(pGroup);
       }
 
-      // --- B. Towering Rain-Drenched Cyberpunk Canyon Buildings A & B ---
+      // --- B. Dark Wet Noir Brutalist Cyber Canyon Buildings A & B (clean wet concrete + rim sheen, ZERO confetti squares!) ---
       const bAMat = buildingA.material.clone();
-      bAMat.roughness = 0.64;
-      bAMat.metalness = 0.28;
-      bAMat.envMapIntensity = 0.72;
+      bAMat.roughness = 0.36;
+      bAMat.metalness = 0.46;
+      bAMat.envMapIntensity = 0.26;
+      attachDreamcoreAtmosphere(bAMat, {
+        fogColor: '#130726',
+        fogDensity: 0.032,
+        heightFogY: 3.4,
+        heightFogStrength: 0.48,
+        sunDir: [0.0, 0.25, -0.96],
+        sunGlowColor: '#a844e6',
+        sunGlowStrength: 0.54,
+        rimColor: '#26e2ff',
+        rimStrength: 0.50,
+        albedoScale: 0.32,
+      });
 
       const bBMat = buildingB.material.clone();
-      bBMat.roughness = 0.64;
-      bBMat.metalness = 0.28;
-      bBMat.envMapIntensity = 0.72;
+      bBMat.roughness = 0.36;
+      bBMat.metalness = 0.46;
+      bBMat.envMapIntensity = 0.26;
+      attachDreamcoreAtmosphere(bBMat, {
+        fogColor: '#130726',
+        fogDensity: 0.032,
+        heightFogY: 3.4,
+        heightFogStrength: 0.48,
+        sunDir: [0.0, 0.25, -0.96],
+        sunGlowColor: '#22c8ec',
+        sunGlowStrength: 0.54,
+        rimColor: '#f642dc',
+        rimStrength: 0.50,
+        albedoScale: 0.32,
+      });
 
-      // [x, z, height, rotY] — flanking left & right rain canyon, keeping center vinyl/lyrics sightline clear!
+      // Pushed slightly wider (x = ±13.6..±16) so the glowing bilingual holographic neon billboards float cleanly in front!
       const buildingAPlacements: Array<[number, number, number, number]> = [
-        [-10.4, -3.4, 17.5, Math.PI * 0.5],
-        [-11.0, -11.4, 21.0, Math.PI * 0.5],
-        [-11.8, -19.8, 24.5, Math.PI * 0.48],
-        [-13.4, -27.5, 25.5, Math.PI * 0.42],
-        [10.4, -4.0, 18.2, -Math.PI * 0.5],
-        [11.2, -12.4, 21.5, -Math.PI * 0.5],
-        [12.0, -20.6, 24.0, -Math.PI * 0.48],
-        [13.6, -28.0, 25.5, -Math.PI * 0.42],
+        [-13.4, -3.8, 18.5, Math.PI * 0.5],
+        [-13.8, -12.2, 22.0, Math.PI * 0.5],
+        [-14.2, -20.8, 25.0, Math.PI * 0.48],
+        [-15.4, -28.8, 26.5, Math.PI * 0.42],
+        [13.4, -4.4, 19.0, -Math.PI * 0.5],
+        [13.8, -13.0, 22.5, -Math.PI * 0.5],
+        [14.4, -21.4, 25.0, -Math.PI * 0.48],
+        [15.6, -29.2, 26.5, -Math.PI * 0.42],
       ];
 
       const bAInst = new THREE.InstancedMesh(
@@ -603,14 +756,14 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
       this.tripoCanyonGroup.add(bAInst);
 
       const buildingBPlacements: Array<[number, number, number, number]> = [
-        [-10.8, -7.4, 19.2, Math.PI * 0.5],
-        [-11.4, -15.6, 22.8, Math.PI * 0.5],
-        [-12.6, -23.8, 25.0, Math.PI * 0.45],
-        [-14.8, 1.6, 16.8, Math.PI * 0.5],
-        [10.8, -8.2, 19.6, -Math.PI * 0.5],
-        [11.6, -16.4, 23.0, -Math.PI * 0.5],
-        [12.8, -24.4, 25.0, -Math.PI * 0.45],
-        [14.8, 1.4, 17.0, -Math.PI * 0.5],
+        [-13.8, -8.0, 20.2, Math.PI * 0.5],
+        [-14.2, -16.6, 23.6, Math.PI * 0.5],
+        [-14.8, -25.0, 25.8, Math.PI * 0.45],
+        [-17.2, 1.8, 17.5, Math.PI * 0.5],
+        [13.8, -8.6, 20.4, -Math.PI * 0.5],
+        [14.2, -17.2, 23.8, -Math.PI * 0.5],
+        [15.0, -25.4, 25.8, -Math.PI * 0.45],
+        [17.2, 1.6, 17.6, -Math.PI * 0.5],
       ];
 
       const bBInst = new THREE.InstancedMesh(
@@ -666,17 +819,25 @@ export class CyberNeonAlleyWorld implements IDreamworldScene {
     this.tripoHeroGroup.visible = ease > 0.05;
     this.tripoCanyonGroup.position.y = riseY;
     this.tripoCanyonGroup.visible = ease > 0.05;
+    this.architectureGroup.position.y = riseY;
+    this.architectureGroup.visible = ease > 0.05;
     this.signsGroup.position.y = riseY;
     this.signsGroup.visible = ease > 0.05;
 
+    for (const sl of this.searchlights) {
+      sl.mesh.rotation.z = sl.baseRotZ + Math.sin(elapsed * 0.42 + sl.phase) * 0.24;
+      sl.mat.uniforms.uBlend.value = ease;
+      sl.mat.uniforms.uAudioEnergy.value = e;
+    }
+
     for (const s of this.signMats) {
-      const hum = 0.92 + Math.sin(elapsed * 3.8 + s.phase) * 0.08 + e * 0.25;
+      const hum = 0.92 + Math.sin(elapsed * 3.8 + s.phase) * 0.08 + e * 0.22;
       s.mat.emissiveIntensity = s.baseIntensity * ease * hum;
     }
 
     this.neonLights.forEach((light, i) => {
-      const base = (light.userData.baseIntensity as number) || 2.0;
-      light.intensity = base * ease * (0.92 + Math.sin(elapsed * 2.8 + i * 1.4) * 0.08 + e * 0.16);
+      const base = (light.userData.baseIntensity as number) || 1.8;
+      light.intensity = base * ease * (0.92 + Math.sin(elapsed * 2.8 + i * 1.4) * 0.08 + e * 0.14);
     });
 
     for (const m of this.mistPlanes) {
