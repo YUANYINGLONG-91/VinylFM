@@ -11,7 +11,6 @@ import {
   Loader2,
   Minus,
   Radio,
-  RotateCcw,
   Search,
   Share2,
   Sparkles,
@@ -95,6 +94,7 @@ import { MusicAccountsModal } from './components/MusicAccountsModal';
 import { SharePosterModal } from './components/SharePosterModal';
 import { SceneStudioPopover } from './components/SceneStudioPopover';
 import { LyricsStudioPopover } from './components/LyricsStudioPopover';
+import { LiquidGlassFilters } from './components/LiquidGlassFilters';
 import { buildAlbumFromLocalAudioFiles, extractDroppedFilesAndFolder } from './utils/localAudioParser';
 
 const PLAYBACK_MODES: PlaybackMode[] = ['sequential', 'repeat-all', 'repeat-one', 'shuffle'];
@@ -1068,14 +1068,6 @@ export function App() {
     }
   };
 
-  const handleResetDemoShelf = () => {
-    pageDirectionRef.current = 0;
-    setAlbums(normalizeShelfOrder(CURATED_ALBUMS));
-    setCurrentPage(0);
-    engineRef.current?.selectAlbum(null);
-    engineRef.current?.flyToPreset('overview');
-  };
-
   const handleViewportDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     setIsViewportDragging(false);
@@ -1140,9 +1132,28 @@ export function App() {
   const tooltipX = hoveredAlbum ? Math.min(window.innerWidth - 295, hoveredAlbum.x + 16) : 0;
   const tooltipY = hoveredAlbum ? Math.min(window.innerHeight - 96, Math.max(76, hoveredAlbum.y - 24)) : 0;
 
+  const handleLiquidGlassPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    const glass = target.closest<HTMLElement>(
+      '.hud-group, .turntable-bar, .hint-chip, .scene-trigger-pill, .dreamworld-cta-wrap, .shelf-pager-pill'
+    );
+    if (!glass) return;
+    const rect = glass.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const mx = ((e.clientX - rect.left) / rect.width) * 100;
+    const my = ((e.clientY - rect.top) / rect.height) * 100;
+    glass.style.setProperty('--lg-mx', `${mx.toFixed(1)}%`);
+    glass.style.setProperty('--lg-my', `${my.toFixed(1)}%`);
+  }, []);
+
   return (
     <div
-      className={`studio-shell ${isDesktop ? 'desktop-app' : ''}`}
+      className={`studio-shell lg-enabled ${isDesktop ? 'desktop-app' : ''}`}
+      data-ambiance={ambiance}
+      data-stage={playback.isPlaying && cinemaStageEnabled ? 'playing' : 'room'}
+      data-quality={qualityMode}
+      onPointerMove={handleLiquidGlassPointerMove}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -1154,6 +1165,8 @@ export function App() {
       }}
       onDrop={(e) => void handleViewportDrop(e)}
     >
+      {/* Precomputed Snell-Descartes Liquid Glass optical refraction filters */}
+      <LiquidGlassFilters />
       {/* Desktop frameless drag strip */}
       {isDesktop && (
         <div className="desktop-titlebar">
@@ -1606,9 +1619,6 @@ export function App() {
           }}
         >
           <Sparkles size={12} /> {qualityMode === 'ultra' ? t('ultraPbr') : t('balanced')}
-        </button>
-        <button type="button" className="hint-chip" onClick={handleResetDemoShelf}>
-          <RotateCcw size={12} /> {t('resetCuratedSet')}
         </button>
       </div>
 

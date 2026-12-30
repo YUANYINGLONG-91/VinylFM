@@ -1,0 +1,611 @@
+/* ============================================================================
+ * VinylFM v7.2 — Apple Liquid Glass Optical Design System
+ *
+ * Dual-tier physical optical glass layered cleanly over `app.css`:
+ * - Tier 1 (Floating HUD Islands): ultra-clear refractive glass with diagonal
+ *   Fresnel specular rims, cursor caustic glints, and scene-adaptive tinting.
+ * - Tier 2 (Popovers / Drawers / Modals): thicker frosted optical glass with
+ *   clean inner bevel lighting so dense controls & lyrics remain razor-sharp.
+ * - Chromium/Electron ultra mode activates real SVG <feDisplacementMap> Snell
+ *   refraction; Safari, Firefox, and balanced quality fall back gracefully to
+ *   high-saturation specular frosted glass.
+ * ========================================================================== */
+
+.studio-shell.lg-enabled {
+  --lg-scrim-pill: rgba(15, 14, 20, 0.36);
+  --lg-scrim-bar: rgba(14, 13, 19, 0.42);
+  --lg-scrim-panel: rgba(16, 15, 22, 0.62);
+  --lg-rim-glow: rgba(255, 232, 196, 0.42);
+  --lg-accent-tint: rgba(242, 182, 92, 0.24);
+  --lg-accent-border: rgba(250, 206, 128, 0.50);
+  --lg-accent-glow: rgba(235, 168, 68, 0.28);
+  --lg-specular-top: rgba(255, 255, 255, 0.44);
+  --lg-specular-bot: rgba(255, 255, 255, 0.10);
+  --lg-ease-spring: cubic-bezier(0.22, 1.4, 0.36, 1);
+  --lg-text-shadow: 0 1px 3px rgba(0, 0, 0, 0.52);
+}
+
+/* ---------- Scene-Adaptive Optical Rim Tokens ---------- */
+.studio-shell.lg-enabled[data-ambiance='malibu-sunset'] {
+  --lg-rim-glow: rgba(255, 212, 168, 0.46);
+  --lg-scrim-pill: rgba(20, 14, 18, 0.36);
+  --lg-scrim-bar: rgba(18, 12, 17, 0.44);
+  --lg-accent-tint: rgba(255, 174, 106, 0.26);
+  --lg-accent-border: rgba(255, 202, 142, 0.54);
+  --lg-accent-glow: rgba(245, 152, 86, 0.30);
+}
+
+.studio-shell.lg-enabled[data-ambiance='kyoto-sunny'] {
+  /* Slightly deeper jade scrim preserves crisp white legibility over bright sunlit bamboo */
+  --lg-rim-glow: rgba(216, 250, 224, 0.44);
+  --lg-scrim-pill: rgba(12, 22, 17, 0.46);
+  --lg-scrim-bar: rgba(11, 20, 16, 0.54);
+  --lg-scrim-panel: rgba(13, 22, 18, 0.68);
+  --lg-accent-tint: rgba(154, 228, 168, 0.22);
+  --lg-accent-border: rgba(196, 244, 204, 0.48);
+  --lg-accent-glow: rgba(132, 214, 148, 0.26);
+}
+
+.studio-shell.lg-enabled[data-ambiance='neon-bar'] {
+  --lg-rim-glow: rgba(168, 232, 255, 0.48);
+  --lg-scrim-pill: rgba(14, 10, 24, 0.40);
+  --lg-scrim-bar: rgba(13, 9, 22, 0.48);
+  --lg-accent-tint: rgba(74, 218, 255, 0.22);
+  --lg-accent-border: rgba(156, 230, 255, 0.50);
+  --lg-accent-glow: rgba(198, 92, 255, 0.28);
+}
+
+.studio-shell.lg-enabled[data-ambiance='nordic-cabin'] {
+  --lg-rim-glow: rgba(174, 246, 226, 0.46);
+  --lg-scrim-pill: rgba(9, 18, 26, 0.38);
+  --lg-scrim-bar: rgba(9, 16, 24, 0.46);
+  --lg-accent-tint: rgba(86, 228, 196, 0.22);
+  --lg-accent-border: rgba(164, 244, 224, 0.48);
+  --lg-accent-glow: rgba(66, 218, 186, 0.26);
+}
+
+.studio-shell.lg-enabled[data-ambiance='tokyo-rain'] {
+  --lg-rim-glow: rgba(196, 218, 255, 0.44);
+  --lg-scrim-pill: rgba(11, 16, 28, 0.40);
+  --lg-scrim-bar: rgba(10, 14, 26, 0.48);
+  --lg-accent-tint: rgba(138, 182, 255, 0.22);
+  --lg-accent-border: rgba(188, 214, 255, 0.48);
+  --lg-accent-glow: rgba(255, 162, 86, 0.24);
+}
+
+.studio-shell.lg-enabled[data-ambiance='custom'] {
+  --lg-rim-glow: rgba(255, 244, 226, 0.44);
+  --lg-scrim-pill: rgba(16, 14, 20, 0.38);
+  --lg-scrim-bar: rgba(14, 13, 19, 0.46);
+}
+
+/* ============================================================================
+ * Tier 1 — Ultra-Clear Refractive Floating HUD Islands
+ * ========================================================================== */
+
+/* Statically positioned pills can safely adopt position: relative for pseudo-element rims */
+.studio-shell.lg-enabled .hud-group,
+.studio-shell.lg-enabled .hint-chip,
+.studio-shell.lg-enabled .scene-trigger-pill,
+.studio-shell.lg-enabled .share-poster-chip {
+  position: relative;
+}
+
+/* Keep absolute/fixed positioning untouched on .turntable-bar, .dreamworld-cta-wrap,
+   .shelf-pager-pill, .hover-tooltip, .sync-toast-banner, .desktop-titlebar! */
+.studio-shell.lg-enabled .hud-group,
+.studio-shell.lg-enabled .turntable-bar,
+.studio-shell.lg-enabled .dreamworld-cta-wrap,
+.studio-shell.lg-enabled .shelf-pager-pill,
+.studio-shell.lg-enabled .hint-chip,
+.studio-shell.lg-enabled .scene-trigger-pill,
+.studio-shell.lg-enabled .share-poster-chip,
+.studio-shell.lg-enabled .hover-tooltip,
+.studio-shell.lg-enabled .sync-toast-banner {
+  background:
+    linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.14) 0%,
+      rgba(255, 255, 255, 0.04) 44%,
+      rgba(16, 14, 20, 0.22) 100%
+    ),
+    var(--lg-scrim-pill);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(22px) saturate(195%) brightness(1.07);
+  -webkit-backdrop-filter: blur(22px) saturate(195%) brightness(1.07);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0.5px var(--lg-specular-top),
+    inset 0 -1px 1px var(--lg-specular-bot),
+    inset 0 10px 22px rgba(255, 255, 255, 0.05);
+  text-shadow: var(--lg-text-shadow);
+  transition:
+    transform 240ms var(--lg-ease-spring),
+    background 200ms ease,
+    box-shadow 220ms ease,
+    border-color 200ms ease;
+}
+
+.studio-shell.lg-enabled .turntable-bar,
+.studio-shell.lg-enabled .hud-group.search-centerpiece {
+  background:
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.13) 0%,
+      rgba(255, 255, 255, 0.03) 48%,
+      rgba(14, 12, 18, 0.24) 100%
+    ),
+    var(--lg-scrim-bar);
+}
+
+/* Keep active bottom Liquid Glass dock cleanly clear of bottom-left & bottom-right pills at 1280px */
+@media (max-width: 1480px) and (min-width: 1020px) {
+  .studio-shell.lg-enabled .turntable-bar.active {
+    left: calc(50% - 76px);
+    gap: 7px;
+    padding: 6px 11px;
+    min-width: 0;
+  }
+
+  .studio-shell.lg-enabled .turntable-bar.active .now-playing-text {
+    min-width: 86px;
+    max-width: 126px;
+    margin-left: 4px;
+  }
+
+  .studio-shell.lg-enabled .turntable-bar.active .progress-wrap {
+    gap: 5px;
+  }
+
+  .studio-shell.lg-enabled .turntable-bar.active .progress-wrap input[type='range'] {
+    width: 68px;
+  }
+
+  .studio-shell.lg-enabled .turntable-bar.active .volume-box {
+    width: 58px;
+    gap: 4px;
+  }
+
+  .studio-shell.lg-enabled .turntable-bar.active .crackle-toggle {
+    padding: 4px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .studio-shell.lg-enabled .turntable-bar.active .play-circle-btn {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* Frameless desktop top title strip */
+.studio-shell.lg-enabled .desktop-titlebar {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(14, 13, 18, 0.28) 100%),
+    rgba(12, 11, 16, 0.42);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Chromium / Electron Ultra mode: true SVG Snell-Descartes bezel refraction */
+@supports (backdrop-filter: url(#lg-pill-refract)) {
+  .studio-shell.lg-enabled[data-quality='ultra'] .hud-group:not(.search-centerpiece),
+  .studio-shell.lg-enabled[data-quality='ultra'] .hint-chip,
+  .studio-shell.lg-enabled[data-quality='ultra'] .scene-trigger-pill,
+  .studio-shell.lg-enabled[data-quality='ultra'] .share-poster-chip,
+  .studio-shell.lg-enabled[data-quality='ultra'] .shelf-pager-pill,
+  .studio-shell.lg-enabled[data-quality='ultra'] .dreamworld-cta-wrap {
+    backdrop-filter: url(#lg-pill-refract) blur(12px) saturate(195%) brightness(1.07);
+    -webkit-backdrop-filter: url(#lg-pill-refract) blur(12px) saturate(195%) brightness(1.07);
+  }
+
+  .studio-shell.lg-enabled[data-quality='ultra'] .turntable-bar,
+  .studio-shell.lg-enabled[data-quality='ultra'] .hud-group.search-centerpiece {
+    backdrop-filter: url(#lg-bar-refract) blur(14px) saturate(195%) brightness(1.07);
+    -webkit-backdrop-filter: url(#lg-bar-refract) blur(14px) saturate(195%) brightness(1.07);
+  }
+}
+
+/* Diagonal Fresnel specular glass rim (1px masked border ring) */
+.studio-shell.lg-enabled .hud-group::before,
+.studio-shell.lg-enabled .turntable-bar::before,
+.studio-shell.lg-enabled .dreamworld-cta-wrap::before,
+.studio-shell.lg-enabled .shelf-pager-pill::before,
+.studio-shell.lg-enabled .hint-chip::before,
+.studio-shell.lg-enabled .scene-trigger-pill::before,
+.studio-shell.lg-enabled .share-poster-chip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    var(--lg-rim-glow) 22%,
+    rgba(255, 255, 255, 0.06) 50%,
+    rgba(255, 255, 255, 0.03) 76%,
+    rgba(255, 255, 255, 0.34) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* Cursor-reactive specular caustic sheen */
+.studio-shell.lg-enabled .hud-group::after,
+.studio-shell.lg-enabled .turntable-bar::after,
+.studio-shell.lg-enabled .dreamworld-cta-wrap::after,
+.studio-shell.lg-enabled .shelf-pager-pill::after,
+.studio-shell.lg-enabled .hint-chip::after,
+.studio-shell.lg-enabled .scene-trigger-pill::after,
+.studio-shell.lg-enabled .share-poster-chip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    140px circle at var(--lg-mx, 50%) var(--lg-my, 0%),
+    rgba(255, 255, 255, 0.22),
+    transparent 68%
+  );
+}
+
+.studio-shell.lg-enabled .hud-group:hover::after,
+.studio-shell.lg-enabled .turntable-bar:hover::after,
+.studio-shell.lg-enabled .dreamworld-cta-wrap:hover::after,
+.studio-shell.lg-enabled .shelf-pager-pill:hover::after,
+.studio-shell.lg-enabled .hint-chip:hover::after,
+.studio-shell.lg-enabled .scene-trigger-pill:hover::after,
+.studio-shell.lg-enabled .share-poster-chip:hover::after {
+  opacity: 1;
+}
+
+/* Keep direct interactive children crisply above the caustic sheen layer */
+.studio-shell.lg-enabled .hud-group > *,
+.studio-shell.lg-enabled .turntable-bar > *,
+.studio-shell.lg-enabled .dreamworld-cta-wrap > *,
+.studio-shell.lg-enabled .shelf-pager-pill > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Tactile spring hover/press on non-centered floating pills */
+.studio-shell.lg-enabled .hint-chip:hover,
+.studio-shell.lg-enabled .scene-trigger-pill:hover,
+.studio-shell.lg-enabled .share-poster-chip:hover {
+  background:
+    linear-gradient(
+      155deg,
+      rgba(255, 255, 255, 0.22) 0%,
+      rgba(255, 255, 255, 0.08) 48%,
+      rgba(20, 18, 26, 0.24) 100%
+    ),
+    var(--lg-scrim-pill);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.40),
+    0 0 22px var(--lg-accent-glow),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.54),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.14);
+}
+
+.studio-shell.lg-enabled .hint-chip:active,
+.studio-shell.lg-enabled .scene-trigger-pill:active,
+.studio-shell.lg-enabled .share-poster-chip:active {
+  transform: scale(0.97);
+}
+
+/* Slightly brighter amber-crystal presence on the one-click Dreamworld onboarding pill */
+.studio-shell.lg-enabled .dreamworld-cta-wrap {
+  background:
+    linear-gradient(
+      145deg,
+      rgba(255, 240, 210, 0.20) 0%,
+      rgba(242, 182, 92, 0.14) 55%,
+      rgba(22, 16, 14, 0.34) 100%
+    ),
+    var(--lg-scrim-pill);
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.40),
+    0 0 28px var(--lg-accent-glow),
+    inset 0 1px 0.5px rgba(255, 250, 238, 0.56),
+    inset 0 -1px 1px rgba(255, 216, 150, 0.18);
+}
+
+.studio-shell.lg-enabled .dreamworld-cta-btn {
+  background: linear-gradient(180deg, rgba(255, 244, 220, 0.18), rgba(242, 178, 82, 0.10));
+  color: #fff8ea;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.46);
+}
+
+.studio-shell.lg-enabled .dreamworld-cta-btn:hover {
+  background: linear-gradient(180deg, rgba(255, 246, 228, 0.30), rgba(242, 178, 82, 0.20));
+  color: #ffffff;
+}
+
+/* ============================================================================
+ * Tier 1B — Inner Crystal Controls, Segmented Glass, Buttons & Range Beads
+ * ========================================================================== */
+
+.studio-shell.lg-enabled .segmented-control {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+.studio-shell.lg-enabled .seg-btn {
+  color: rgba(248, 244, 236, 0.78);
+  transition:
+    transform 200ms var(--lg-ease-spring),
+    background 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.studio-shell.lg-enabled .seg-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.10);
+}
+
+.studio-shell.lg-enabled .seg-btn.active {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.30) 0%,
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  color: #ffffff;
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.24),
+    0 0 14px var(--lg-accent-glow),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.58),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.studio-shell.lg-enabled .count-badge-btn {
+  background: linear-gradient(180deg, rgba(255, 224, 174, 0.22), rgba(224, 159, 62, 0.12));
+  border: 1px solid rgba(255, 226, 176, 0.34);
+  color: #ffe8c0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.studio-shell.lg-enabled .count-badge-btn:hover,
+.studio-shell.lg-enabled .count-badge-btn.active {
+  background: linear-gradient(180deg, rgba(255, 232, 190, 0.34), rgba(235, 168, 68, 0.22));
+  border-color: rgba(255, 236, 198, 0.56);
+  color: #ffffff;
+}
+
+.studio-shell.lg-enabled .hero-search-trigger {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 248, 238, 0.88);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+.studio-shell.lg-enabled .hero-search-trigger:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.08));
+  border-color: var(--lg-accent-border);
+  color: #ffffff;
+}
+
+.studio-shell.lg-enabled .hero-search-pill {
+  background: linear-gradient(180deg, rgba(255, 214, 140, 0.90), rgba(224, 152, 54, 0.86));
+  color: #1c1308;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 2px 8px rgba(0, 0, 0, 0.24);
+  text-shadow: none;
+}
+
+.studio-shell.lg-enabled .btn-primary {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 214, 140, 0.42) 0%,
+    rgba(224, 150, 52, 0.28) 100%
+  );
+  border: 1px solid rgba(255, 224, 168, 0.48);
+  color: #fff8ea;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.studio-shell.lg-enabled .btn-primary:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 224, 160, 0.56) 0%,
+    rgba(232, 160, 60, 0.38) 100%
+  );
+  color: #ffffff;
+  border-color: rgba(255, 236, 198, 0.72);
+}
+
+.studio-shell.lg-enabled .btn-netease {
+  background: linear-gradient(
+    180deg,
+    rgba(244, 108, 128, 0.34) 0%,
+    rgba(196, 56, 78, 0.22) 100%
+  );
+  border: 1px solid rgba(255, 168, 180, 0.42);
+  color: #fff2f4;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0.5px rgba(255, 235, 238, 0.46);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.studio-shell.lg-enabled .btn-netease:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(250, 124, 142, 0.46) 0%,
+    rgba(208, 66, 88, 0.32) 100%
+  );
+  border-color: rgba(255, 192, 200, 0.62);
+  color: #ffffff;
+}
+
+.studio-shell.lg-enabled .btn-netease.connected {
+  background: linear-gradient(
+    180deg,
+    rgba(72, 214, 148, 0.30) 0%,
+    rgba(32, 152, 98, 0.20) 100%
+  );
+  border-color: rgba(140, 244, 192, 0.48);
+  color: #eafff4;
+}
+
+.studio-shell.lg-enabled .lang-toggle-btn,
+.studio-shell.lg-enabled .crackle-toggle {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 249, 240, 0.90);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30);
+}
+
+.studio-shell.lg-enabled .lang-toggle-btn:hover,
+.studio-shell.lg-enabled .crackle-toggle:hover {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.10));
+  border-color: rgba(255, 255, 255, 0.36);
+  color: #ffffff;
+}
+
+.studio-shell.lg-enabled .crackle-toggle.on {
+  background: linear-gradient(180deg, rgba(255, 218, 148, 0.28), rgba(224, 154, 56, 0.14));
+  border-color: var(--lg-accent-border);
+  color: #fff3da;
+  box-shadow:
+    0 0 14px var(--lg-accent-glow),
+    inset 0 1px 0.5px rgba(255, 244, 220, 0.46);
+}
+
+.studio-shell.lg-enabled .play-circle-btn {
+  background: radial-gradient(
+    circle at 32% 26%,
+    #fff4d8 0%,
+    #f5bf60 44%,
+    #cf8428 100%
+  );
+  color: #1c1206;
+  border: 1px solid rgba(255, 246, 224, 0.65);
+  box-shadow:
+    0 6px 20px rgba(232, 162, 62, 0.44),
+    inset 0 2px 2px rgba(255, 255, 255, 0.68),
+    inset 0 -2px 4px rgba(120, 62, 8, 0.34);
+  transition: transform 220ms var(--lg-ease-spring), box-shadow 220ms ease;
+}
+
+.studio-shell.lg-enabled .play-circle-btn:hover {
+  transform: scale(1.07);
+}
+
+.studio-shell.lg-enabled .play-circle-btn:active {
+  transform: scale(0.95);
+}
+
+/* Luminous glass bead sliders across progress bar, volume, and studio popovers */
+.studio-shell.lg-enabled input[type='range'] {
+  background: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.34);
+}
+
+.studio-shell.lg-enabled input[type='range']::-webkit-slider-thumb {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #f8e5c4 58%, #e4b464 100%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.38),
+    0 0 10px rgba(248, 210, 140, 0.38);
+}
+
+/* ============================================================================
+ * Tier 2 — Thick Frosted Optical Glass Popovers, Drawers & Modals
+ * (No ::before borders on scrollable containers to prevent scroll clipping)
+ * ========================================================================== */
+
+.studio-shell.lg-enabled .scene-studio-popover,
+.studio-shell.lg-enabled .lyrics-studio-popover,
+.studio-shell.lg-enabled .library-drawer,
+.studio-shell.lg-enabled .inspector-drawer,
+.studio-shell.lg-enabled .modal-panel {
+  background:
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, 0.12) 0%,
+      rgba(255, 255, 255, 0.03) 34%,
+      rgba(12, 11, 16, 0.44) 100%
+    ),
+    var(--lg-scrim-panel);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(32px) saturate(195%) brightness(1.06);
+  -webkit-backdrop-filter: blur(32px) saturate(195%) brightness(1.06);
+  box-shadow:
+    0 28px 72px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* Subtle edge refraction on fixed non-scrolling Scene Studio popover in ultra mode */
+@supports (backdrop-filter: url(#lg-panel-refract)) {
+  .studio-shell.lg-enabled[data-quality='ultra'] .scene-studio-popover {
+    backdrop-filter: url(#lg-panel-refract) blur(26px) saturate(195%) brightness(1.06);
+    -webkit-backdrop-filter: url(#lg-panel-refract) blur(26px) saturate(195%) brightness(1.06);
+  }
+}
+
+/* Inner frosted sub-cards & chips inside Tier-2 panels */
+.studio-shell.lg-enabled .ls-section {
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.studio-shell.lg-enabled .scene-card-btn,
+.studio-shell.lg-enabled .studio-toggle-pill,
+.studio-shell.lg-enabled .ls-preset-pill,
+.studio-shell.lg-enabled .ls-tab-btn,
+.studio-shell.lg-enabled .ls-chip,
+.studio-shell.lg-enabled .library-row {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.studio-shell.lg-enabled .scene-card-btn:hover,
+.studio-shell.lg-enabled .studio-toggle-pill:hover,
+.studio-shell.lg-enabled .ls-preset-pill:hover,
+.studio-shell.lg-enabled .ls-tab-btn:hover,
+.studio-shell.lg-enabled .ls-chip:hover:not(:disabled),
+.studio-shell.lg-enabled .library-row:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.studio-shell.lg-enabled .scene-card-btn.active,
+.studio-shell.lg-enabled .studio-toggle-pill.on,
+.studio-shell.lg-enabled .ls-preset-pill.active,
+.studio-shell.lg-enabled .ls-tab-btn.active,
+.studio-shell.lg-enabled .ls-chip.active,
+.studio-shell.lg-enabled .library-row.playing {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    var(--lg-accent-tint) 100%
+  );
+  border-color: var(--lg-accent-border);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.44);
+}
