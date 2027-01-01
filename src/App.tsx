@@ -1236,10 +1236,9 @@ export function App() {
               setSearchOpen(true);
             }}
           >
-            <Search size={16} className="hero-search-icon" />
+            <Search size={15} className="hero-search-icon" />
             <span>{t('searchPlaceholderShort')}</span>
             <kbd>/</kbd>
-            <em className="hero-search-pill">{t('search')}</em>
           </button>
 
           <button

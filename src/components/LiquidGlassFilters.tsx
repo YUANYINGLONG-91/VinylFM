@@ -139,9 +139,9 @@ function generateLiquidDisplacementMap(
 }
 
 const FILTER_SPECS: DisplacementSpec[] = [
-  { id: 'lg-pill-refract', width: 192, height: 56, cornerRadius: 28, bezelWidth: 14, scale: 12, ior: 1.5 },
-  { id: 'lg-bar-refract', width: 384, height: 64, cornerRadius: 32, bezelWidth: 14, scale: 11, ior: 1.5 },
-  { id: 'lg-panel-refract', width: 256, height: 256, cornerRadius: 24, bezelWidth: 16, scale: 9, ior: 1.48 },
+  { id: 'lg-pill-refract', width: 224, height: 56, cornerRadius: 28, bezelWidth: 16, scale: 15, ior: 1.52 },
+  { id: 'lg-bar-refract', width: 420, height: 64, cornerRadius: 32, bezelWidth: 16, scale: 14, ior: 1.52 },
+  { id: 'lg-panel-refract', width: 256, height: 256, cornerRadius: 24, bezelWidth: 15, scale: 8, ior: 1.46 },
 ];
 
 export const LiquidGlassFilters: React.FC = () => {

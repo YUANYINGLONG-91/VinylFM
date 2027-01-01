@@ -193,6 +193,15 @@ export const LibraryDrawer: React.FC<LibraryDrawerProps> = ({
                     type="button"
                     className={`lib-act-btn ${album.pinned ? 'pinned' : ''}`}
                     onClick={() => onTogglePin(album.id)}
+                    aria-label={
+                      album.pinned
+                        ? lang === 'zh'
+                          ? '取消置顶'
+                          : 'Unpin from Top Ledge'
+                        : lang === 'zh'
+                          ? '置顶到顶部英雄展台'
+                          : 'Pin to Top Hero Ledge'
+                    }
                     title={
                       album.pinned
                         ? lang === 'zh'
@@ -210,6 +219,7 @@ export const LibraryDrawer: React.FC<LibraryDrawerProps> = ({
                     type="button"
                     className="lib-act-btn"
                     onClick={() => onPlayAlbum(album)}
+                    aria-label={lang === 'zh' ? '播放并放到唱机展示架' : 'Play on Turntable & Easel'}
                     title={lang === 'zh' ? '播放并放到唱机展示架' : 'Play on Turntable & Easel'}
                   >
                     <Play size={13} />
@@ -220,6 +230,7 @@ export const LibraryDrawer: React.FC<LibraryDrawerProps> = ({
                     className="lib-act-btn"
                     disabled={!canMoveUp}
                     onClick={() => onMoveAlbum(album.id, -1)}
+                    aria-label={lang === 'zh' ? '前移一位' : 'Move Up'}
                     title={lang === 'zh' ? '前移一位' : 'Move Up'}
                   >
                     <ArrowUp size={12} />
@@ -230,6 +241,7 @@ export const LibraryDrawer: React.FC<LibraryDrawerProps> = ({
                     className="lib-act-btn"
                     disabled={!canMoveDown}
                     onClick={() => onMoveAlbum(album.id, 1)}
+                    aria-label={lang === 'zh' ? '后移一位' : 'Move Down'}
                     title={lang === 'zh' ? '后移一位' : 'Move Down'}
                   >
                     <ArrowDown size={12} />
@@ -239,6 +251,7 @@ export const LibraryDrawer: React.FC<LibraryDrawerProps> = ({
                     type="button"
                     className="lib-act-btn danger"
                     onClick={() => onDeleteAlbum(album.id)}
+                    aria-label={lang === 'zh' ? '从架上移除' : 'Remove'}
                     title={lang === 'zh' ? '从架上移除' : 'Remove'}
                   >
                     <Trash2 size={12} />
