@@ -73,6 +73,7 @@ const BOKEH_DOME_FRAG = /* glsl */ `
   uniform vec3  uMistColor;
   uniform float uMistStrength;
   uniform vec3  uAccentGlow;
+  uniform float uRearVeilStrength;
   varying vec3  vWorldDir;
 
   vec3 samplePano(vec2 uv) {
@@ -105,7 +106,7 @@ const BOKEH_DOME_FRAG = /* glsl */ `
 
       // Soften extreme rear seam if orbit ever approaches the panorama wrap boundary (|u - 0.5| > 0.45)
       float edgeDist = abs(u - 0.5);
-      float edgeBlurBoost = 1.0 + smoothstep(0.42, 0.52, edgeDist) * 1.4;
+      float edgeBlurBoost = 1.0 + smoothstep(0.42, 0.52, edgeDist) * 1.4 * clamp(uRearVeilStrength / 0.72, 0.0, 1.0);
       float effBlur = uBlurRadius * edgeBlurBoost;
 
       vec3 c0 = samplePano(baseUv);
@@ -129,7 +130,7 @@ const BOKEH_DOME_FRAG = /* glsl */ `
 
       // Dissolve extreme rear mirror-wrap seam into velvety sky twilight so no V-crease ever appears
       float rearVeil = smoothstep(0.46, 0.56, edgeDist);
-      col = mix(col, skyFallback, rearVeil * 0.72);
+      col = mix(col, skyFallback, rearVeil * uRearVeilStrength);
 
       // Smoothly blend top pole into deep natural zenith color so zenith never pinches
       float topFade = smoothstep(0.84, 1.04, v);
@@ -166,6 +167,8 @@ export interface CinematicBokehDomeOptions {
   mistColor: string;
   mistStrength?: number;
   accentGlow: string;
+  /** Optional strength of the rear mirror-wrap twilight fade (default 0.72; set 0 for full crisp mirrored wrap) */
+  rearVeilStrength?: number;
 }
 
 /**
@@ -195,6 +198,7 @@ export class CinematicBokehDome {
         uMistColor: { value: new THREE.Color(opts.mistColor) },
         uMistStrength: { value: opts.mistStrength ?? 0.30 },
         uAccentGlow: { value: new THREE.Color(opts.accentGlow) },
+        uRearVeilStrength: { value: opts.rearVeilStrength ?? 0.72 },
       },
       vertexShader: BOKEH_DOME_VERT,
       fragmentShader: BOKEH_DOME_FRAG,

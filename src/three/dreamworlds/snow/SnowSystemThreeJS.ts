@@ -1,11 +1,15 @@
 /**
- * Procedural Frozen Lake & GPU-Instanced Snowfall Engine for VinylFM v8.1
+ * Procedural Frozen Lake & GPU-Instanced Snowfall Engine for VinylFM v8.1.1
  * Ported from `achrefelouafi/SnowSystemThreeJS` (https://github.com/achrefelouafi/SnowSystemThreeJS)
  *
  * MIT License — Copyright (c) 2026 mohamedachrefelouafi
- * Adapted to TypeScript + Three.js 0.176.0 with direct 360° panorama sky Fresnel reflections,
- * parallax-layered trapped bubbles, shoreline frost rime around the minimalist plinth,
- * HDR-safe output clamping (<= 0.84), and near-camera snowflake fade.
+ * Adapted to TypeScript + Three.js 0.176.0 with Lake Baikal black-mirror glacial ice optics:
+ * - Open fjord horizon (`uLakeRadius = 58`) so mirror ice runs cleanly into snowy mountain peaks
+ * - Crystal-clear Fresnel reflection synced to `env-nordic-bokeh.jpg` (`hemiSpan 2.25, vertSpan 1.08, horizonShift -0.04`)
+ * - 2-layer parallax glacial stress cracks (crisp surface hairline + deep cyan subsurface fracture wall)
+ * - 3-layer organic stacked frozen methane bubble columns
+ * - Wind-swept powdery frost/snow patches + warm amber plinth rim halo
+ * - HDR-safe output clamping (<= 0.84) & near-camera snowflake fade.
  */
 import * as THREE from 'three';
 
@@ -102,8 +106,8 @@ export interface NordicLakeSharedUniforms {
 }
 
 /**
- * Combines the carved snowbank terrain / lakebed and the translucent cracked frozen lake
- * ice sheet from `SnowSystemThreeJS`, aligned on the exact same harmonic lake field.
+ * Lake Baikal-grade carved snowbank basin + glassy black-sapphire frozen lake ice sheet
+ * with 2-layer parallax cracks, 3-layer stacked methane bubble columns & crisp aurora reflections.
  */
 export class NordicFrozenLakeSystem {
   public readonly group = new THREE.Group();
@@ -123,26 +127,27 @@ export class NordicFrozenLakeSystem {
       uHasEnvMap: { value: 0 },
       uSunDir: { value: sunDir },
       uSunColor: { value: new THREE.Color('#74f4d2') },
-      uFogColor: { value: new THREE.Color('#0a1c2e') },
-      uLakeCenter: { value: new THREE.Vector2(0.0, -2.0) },
-      uLakeRadius: { value: 28.0 },
-      uLakeEdge: { value: 0.28 },
-      uLakeShapeAmp: { value: 0.14 },
+      uFogColor: { value: new THREE.Color('#071626') },
+      // Wide open fjord lake reaching cleanly into the distant snowy mountains
+      uLakeCenter: { value: new THREE.Vector2(0.0, -4.0) },
+      uLakeRadius: { value: 58.0 },
+      uLakeEdge: { value: 0.22 },
+      uLakeShapeAmp: { value: 0.12 },
       uLakeShapeFreq: { value: 3.0 },
       uLakeSeed: { value: 0.85 },
-      uLakeDepth: { value: 0.65 },
+      uLakeDepth: { value: 0.72 },
     };
 
     const bedUniforms = {
       ...this.shared,
       uSnowScale: { value: 0.08 },
       uSnowSeed: { value: new THREE.Vector2(8.3, 2.1) },
-      uSnowDepth: { value: 1.05 },
-      uSnowBumpScale: { value: 0.26 },
-      uSnowBumpStrength: { value: 0.65 },
-      uSnowColor: { value: new THREE.Color('#c6daee') },
-      uLakeBedColor: { value: new THREE.Color('#061828') },
-      uSparkle: { value: 0.28 },
+      uSnowDepth: { value: 0.90 },
+      uSnowBumpScale: { value: 0.24 },
+      uSnowBumpStrength: { value: 0.62 },
+      uSnowColor: { value: new THREE.Color('#bfd6ec') },
+      uLakeBedColor: { value: new THREE.Color('#030f1c') },
+      uSparkle: { value: 0.26 },
       uSparkleScale: { value: 42.0 },
     };
 
@@ -168,8 +173,7 @@ export class NordicFrozenLakeSystem {
           float n = fbm(p) * 0.5 + 0.5;
           float drift = fbm(worldXZ * uSnowBumpScale) * 0.5 + 0.5;
           float h = smoothstep(0.18, 0.85, n) * (1.0 - 0.4 * uSnowBumpStrength + 0.4 * uSnowBumpStrength * drift);
-          float radial = length(worldXZ);
-          float outerTaper = smoothstep(68.0, 44.0, radial);
+          float outerTaper = smoothstep(70.0, 54.0, length(worldXZ));
           return uSnowDepth * h * outerTaper;
         }
 
@@ -179,10 +183,9 @@ export class NordicFrozenLakeSystem {
           float basin = uLakeDepth * lakeDepth01(worldXZ);
           float plinthDist = length(worldXZ - vec2(0.0, 0.05));
           float plinthClear = smoothstep(4.5, 6.2, plinthDist);
-          float outerTaper = smoothstep(68.0, 46.0, length(worldXZ));
+          float outerTaper = smoothstep(70.0, 54.0, length(worldXZ));
           float rawH = (snow - basin) * outerTaper;
-          // Keep basin below plinth submerged so credenza plinth rests seamlessly in ice
-          return mix(-0.34, rawH, plinthClear);
+          return mix(-0.38, rawH, plinthClear);
         }
 
         void main() {
@@ -221,7 +224,7 @@ export class NordicFrozenLakeSystem {
           float n = fbm(p) * 0.5 + 0.5;
           float drift = fbm(worldXZ * uSnowBumpScale) * 0.5 + 0.5;
           float h = smoothstep(0.18, 0.85, n) * (1.0 - 0.4 * uSnowBumpStrength + 0.4 * uSnowBumpStrength * drift);
-          float outerTaper = smoothstep(68.0, 44.0, length(worldXZ));
+          float outerTaper = smoothstep(70.0, 54.0, length(worldXZ));
           return uSnowDepth * h * outerTaper;
         }
 
@@ -229,12 +232,12 @@ export class NordicFrozenLakeSystem {
           float inside = lakeInsideAt(worldXZ);
           float snow = snowHeightAt(worldXZ) * (1.0 - inside);
           float basin = uLakeDepth * lakeDepth01(worldXZ);
-          float outerTaper = smoothstep(68.0, 46.0, length(worldXZ));
+          float outerTaper = smoothstep(70.0, 54.0, length(worldXZ));
           return (snow - basin) * outerTaper;
         }
 
         vec3 groundSurfaceNormal(vec2 worldXZ) {
-          float e = 0.25;
+          float e = 0.28;
           float h0 = groundHeightAt(worldXZ);
           float hx = groundHeightAt(worldXZ + vec2(e, 0.0));
           float hz = groundHeightAt(worldXZ + vec2(0.0, e));
@@ -248,10 +251,10 @@ export class NordicFrozenLakeSystem {
           if (uHasEnvMap > 0.5) {
             float az = atan(d.x, -d.z);
             float elev = asin(clamp(d.y, -1.0, 1.0));
-            float u = 0.5 + az / 4.5;
+            float u = 0.5 + az / 2.25;
             float uMir = 1.0 - abs(mod(u, 2.0) - 1.0);
-            float v = clamp(0.5 + (elev + 0.025) / 1.55, 0.015, 0.985);
-            return texture2D(uEnvMap, vec2(clamp(uMir, 0.008, 0.992), v)).rgb * 0.90;
+            float v = clamp(0.5 + (elev + 0.04) / 1.08, 0.015, 0.985);
+            return texture2D(uEnvMap, vec2(clamp(uMir, 0.008, 0.992), v)).rgb * 0.98;
           }
           return uFogColor;
         }
@@ -268,38 +271,34 @@ export class NordicFrozenLakeSystem {
           vec3 L = normalize(uSunDir);
           vec3 V = normalize(cameraPosition - vWorldPos);
 
-          // Snow drift bank shading with moonlit aurora fill + ice-crystal twinkle
-          float snowShade = 0.72 + 0.28 * (fbm(xz * uSnowBumpScale * 1.8) * 0.5 + 0.5);
+          float snowShade = 0.70 + 0.30 * (fbm(xz * uSnowBumpScale * 1.8) * 0.5 + 0.5);
           float ndl = max(dot(N, L), 0.0);
           float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-          vec3 snowAlbedo = uSnowColor * snowShade;
-          snowAlbedo *= (0.14 + 0.34 * ndl);
-          snowAlbedo += uSunColor * (0.08 * ndl + 0.14 * rim);
+          vec3 snowAlbedo = uSnowColor * snowShade * (0.12 + 0.30 * ndl);
+          snowAlbedo += uSunColor * (0.07 * ndl + 0.14 * rim);
 
           float sp = hash21(floor(xz * uSparkleScale));
           float twinkle = 0.45 + 0.55 * sin(uTime * 2.4 + sp * 34.0);
-          float sparkle = step(0.986, sp) * twinkle * uSparkle * (1.0 - lakeIn) * smoothstep(38.0, 8.0, radialDist);
-          snowAlbedo += vec3(0.75, 0.96, 1.0) * sparkle * 0.55;
+          float sparkle = step(0.986, sp) * twinkle * uSparkle * (1.0 - lakeIn) * smoothstep(42.0, 10.0, radialDist);
+          snowAlbedo += vec3(0.75, 0.96, 1.0) * sparkle * 0.45;
 
-          // Subtle submerged glacial bed texture visible beneath translucent shallow ice
-          float bedTex = 0.78 + 0.22 * fbm(xz * 0.38 + 4.1);
-          vec3 bedCol = uLakeBedColor * bedTex * (1.0 - 0.52 * depth01);
-          bedCol += vec3(0.02, 0.12, 0.18) * (1.0 - depth01);
+          float bedTex = 0.78 + 0.22 * fbm(xz * 0.34 + 4.1);
+          vec3 bedCol = uLakeBedColor * bedTex * (1.0 - 0.55 * depth01);
+          bedCol += vec3(0.015, 0.075, 0.12) * (1.0 - depth01);
 
           vec3 col = mix(snowAlbedo, bedCol, lakeIn);
 
-          // Seamless radial melt into aurora fjord horizon panorama
-          float fogAmt = smoothstep(26.0, 62.0, radialDist);
-          vec3 horizonSky = sampleHorizonSky(vec3(-V.x, 0.015, -V.z));
-          col = mix(col, mix(uFogColor, horizonSky, 0.72), fogAmt * 0.96);
+          float fogAmt = smoothstep(30.0, 64.0, radialDist);
+          vec3 horizonSky = sampleHorizonSky(vec3(-V.x, 0.012, -V.z));
+          col = mix(col, mix(uFogColor, horizonSky, 0.85), fogAmt * 0.96);
 
-          float edgeAlpha = smoothstep(70.0, 50.0, radialDist) * uBlend;
+          float edgeAlpha = smoothstep(70.0, 52.0, radialDist) * uBlend;
           gl_FragColor = vec4(min(col, vec3(0.82)), edgeAlpha);
         }
       `,
     });
 
-    const bedGeo = new THREE.PlaneGeometry(144, 144, 160, 160);
+    const bedGeo = new THREE.PlaneGeometry(144, 144, 144, 144);
     bedGeo.rotateX(-Math.PI / 2);
     this.bedMesh = new THREE.Mesh(bedGeo, bedMat);
     this.bedMesh.renderOrder = -2;
@@ -308,21 +307,16 @@ export class NordicFrozenLakeSystem {
 
     const iceUniforms = {
       ...this.shared,
-      uIceOpacity: { value: 0.92 },
-      uShallowColor: { value: new THREE.Color('#38728a') },
-      uDeepColor: { value: new THREE.Color('#071e30') },
-      uReflectColor: { value: new THREE.Color('#5ec4ba') },
-      uReflectStrength: { value: 0.86 },
-      uFresnelPower: { value: 2.6 },
-      uSurfaceRipple: { value: 0.13 },
-      uRippleScale: { value: 0.48 },
-      uCrackAmount: { value: 0.30 },
-      uCrackScale: { value: 0.28 },
-      uFrost: { value: 0.58 },
-      uFrostWidth: { value: 0.62 },
-      uBubbleAmount: { value: 0.34 },
-      uBubbleScale: { value: 18.0 },
-      uGlint: { value: 0.65 },
+      uIceOpacity: { value: 0.94 },
+      uShallowColor: { value: new THREE.Color('#1e4e68') },
+      uDeepColor: { value: new THREE.Color('#041220') },
+      uReflectColor: { value: new THREE.Color('#5ee8ca') },
+      uReflectStrength: { value: 0.94 },
+      uFresnelPower: { value: 2.2 },
+      uSurfaceRipple: { value: 0.022 },
+      uRippleScale: { value: 0.14 },
+      uFrost: { value: 0.62 },
+      uGlint: { value: 0.55 },
       uPlinthRadius: { value: 4.55 },
     };
 
@@ -362,12 +356,7 @@ export class NordicFrozenLakeSystem {
         uniform float uFresnelPower;
         uniform float uSurfaceRipple;
         uniform float uRippleScale;
-        uniform float uCrackAmount;
-        uniform float uCrackScale;
         uniform float uFrost;
-        uniform float uFrostWidth;
-        uniform float uBubbleAmount;
-        uniform float uBubbleScale;
         uniform float uGlint;
         uniform float uPlinthRadius;
 
@@ -375,16 +364,26 @@ export class NordicFrozenLakeSystem {
 
         vec3 sampleSkyReflection(vec3 rd) {
           vec3 d = normalize(rd);
-          d.y = max(0.01, abs(d.y));
+          d.y = max(0.008, abs(d.y));
           if (uHasEnvMap > 0.5) {
             float az = atan(d.x, -d.z);
             float elev = asin(clamp(d.y, -1.0, 1.0));
-            float u = 0.5 + az / 4.5;
+            float u = 0.5 + az / 2.25;
             float uMir = 1.0 - abs(mod(u, 2.0) - 1.0);
-            float v = clamp(0.5 + (elev + 0.025) / 1.55, 0.015, 0.985);
-            return texture2D(uEnvMap, vec2(clamp(uMir, 0.008, 0.992), v)).rgb * 0.94;
+            float v = clamp(0.5 + (elev + 0.04) / 1.08, 0.015, 0.985);
+            return texture2D(uEnvMap, vec2(clamp(uMir, 0.008, 0.992), v)).rgb * 1.02;
           }
-          return mix(uFogColor, uReflectColor * 0.45, smoothstep(0.0, 0.55, d.y));
+          return mix(uFogColor, uReflectColor * 0.40, smoothstep(0.0, 0.55, d.y));
+        }
+
+        float bubbleLayer(vec2 p, float scale, float seedOff, float threshold) {
+          vec2 cell = floor(p * scale + seedOff);
+          vec2 local = fract(p * scale + seedOff) - 0.5;
+          float h = hash21(cell);
+          vec2 jitter = (vec2(hash21(cell + 13.7), hash21(cell + 29.3)) - 0.5) * 0.42;
+          float r = 0.14 + 0.14 * hash21(cell + 5.9);
+          float disc = smoothstep(r, r * 0.35, length(local - jitter));
+          return step(threshold, h) * disc;
         }
 
         void main() {
@@ -396,8 +395,8 @@ export class NordicFrozenLakeSystem {
           if (inside <= 0.002) discard;
           float depth01 = lakeDepth01(xz);
 
-          // Ice surface normal: flat 'up' nudged by fine frozen fbm micro-unevenness
-          float e = 0.14;
+          // Ultra-silky glassy ice normal (minimal distortion preserves razor-clean aurora reflections!)
+          float e = 0.22;
           float h0 = fbm(xz * uRippleScale);
           float hx = fbm(xz * uRippleScale + vec2(e, 0.0));
           float hz = fbm(xz * uRippleScale + vec2(0.0, e));
@@ -405,72 +404,78 @@ export class NordicFrozenLakeSystem {
           vec3 N = normalize(vec3(-g.x * uSurfaceRipple, 1.0, -g.y * uSurfaceRipple));
 
           vec3 V = normalize(cameraPosition - vWorldPos);
-          float viewFade = smoothstep(38.0, 7.0, radialDist);
+          float nearFade = smoothstep(42.0, 6.0, radialDist);
 
-          // 1. Depth-graded translucent ice body (icy glacial teal shallows -> deep midnight fjord)
+          // 1. Deep Lake Baikal black-sapphire glacial ice body
           vec3 baseCol = mix(uShallowColor, uDeepColor, depth01) * 0.85;
 
-          // 2. Branching air-filled pressure cracks (primary + finer secondary fissure network)
-          float cr1 = abs(fbm(xz * uCrackScale + vec2(11.0, 3.7)));
-          float cr2 = abs(fbm(xz * uCrackScale * 2.35 + vec2(-5.2, 17.4)));
-          float cracks = (1.0 - smoothstep(0.0, 0.036, cr1)) * uCrackAmount;
-          cracks += (1.0 - smoothstep(0.0, 0.024, cr2)) * uCrackAmount * 0.46;
-          cracks *= viewFade;
-          baseCol += vec3(0.56, 0.86, 0.96) * cracks * 0.62;
+          // 2. Sparse dramatic 2-layer parallax glacial stress cracks
+          vec2 warp = vec2(fbm(xz * 0.08 + 2.3), fbm(xz * 0.08 + 9.7)) * 1.6;
+          float f1 = fbm(xz * 0.11 + warp);
+          float f2 = fbm(xz * 0.23 - warp * 0.7 + vec2(11.4, -5.2));
+          float surfaceCrack = pow(1.0 - smoothstep(0.0, 0.018, abs(f1)), 1.6) * 0.90;
+          surfaceCrack += pow(1.0 - smoothstep(0.0, 0.012, abs(f2)), 1.8) * 0.35;
 
-          // 3. Parallax-layered frozen air bubbles trapped beneath the surface!
-          vec2 bCell1 = floor(xz * uBubbleScale);
-          vec2 bLocal1 = fract(xz * uBubbleScale) - 0.5;
-          float bh1 = hash21(bCell1);
-          float bDot1 = smoothstep(0.28, 0.06, length(bLocal1));
-          float bubbles1 = step(0.915, bh1) * bDot1;
+          // Deep subsurface refracted crack wall shifted along -V.xz for genuine 3D thick-ice parallax
+          vec2 deepCrackXZ = xz - V.xz * 0.24;
+          vec2 deepWarp = vec2(fbm(deepCrackXZ * 0.08 + 2.3), fbm(deepCrackXZ * 0.08 + 9.7)) * 1.6;
+          float df1 = fbm(deepCrackXZ * 0.11 + deepWarp);
+          float subCrack = pow(1.0 - smoothstep(0.0, 0.036, abs(df1)), 1.4) * 0.55;
 
-          // Deeper layer shifts along -V.xz for genuine optical ice thickness parallax on orbit
-          vec2 deepXz = xz - V.xz * 0.22;
-          vec2 bCell2 = floor(deepXz * (uBubbleScale * 0.72) + 23.7);
-          vec2 bLocal2 = fract(deepXz * (uBubbleScale * 0.72) + 23.7) - 0.5;
-          float bh2 = hash21(bCell2);
-          float bDot2 = smoothstep(0.32, 0.08, length(bLocal2));
-          float bubbles2 = step(0.93, bh2) * bDot2 * 0.62;
+          baseCol += vec3(0.24, 0.77, 0.88) * subCrack * nearFade * 0.58;
+          baseCol += vec3(0.76, 0.92, 0.98) * surfaceCrack * nearFade * 0.72;
 
-          float bubbles = (bubbles1 + bubbles2) * uBubbleAmount * (0.35 + 0.65 * depth01) * smoothstep(24.0, 5.0, radialDist);
-          baseCol += vec3(0.70, 0.90, 0.98) * bubbles * 0.68;
+          // 3. Organic 3-layer stacked frozen methane bubble columns inside clear pockets
+          float pocketMask = smoothstep(0.52, 0.78, fbm(xz * 0.35 + 7.2) * 0.5 + 0.5);
+          float b1 = bubbleLayer(xz, 4.8, 0.0, 0.62);
+          float b2 = bubbleLayer(xz - V.xz * 0.09, 5.4, 17.3, 0.64) * 0.78;
+          float b3 = bubbleLayer(xz - V.xz * 0.19, 6.2, 41.9, 0.68) * 0.56;
+          float bubbles = (b1 + b2 + b3) * pocketMask * smoothstep(26.0, 5.0, radialDist);
+          baseCol += vec3(0.74, 0.90, 0.98) * bubbles * 0.52;
 
-          // 4. Shoreline frost rime hugging outer lake bank AND circular sanctuary plinth shoreline
-          float outerFrost = (1.0 - smoothstep(0.0, uFrostWidth, depth01)) * uFrost;
+          // 4. Organic wind-swept powdery frost/snow patches + delicate plinth shoreline rime
+          float windSnow = smoothstep(0.58, 0.84, fbm(vec2(xz.x * 0.14, xz.y * 0.26) + 3.1) * 0.5 + 0.5);
           float plinthDist = max(0.0, length(xz - vec2(0.0, 0.05)) - uPlinthRadius);
-          float plinthRime = exp(-pow(plinthDist / 0.88, 2.0)) * (0.62 + 0.38 * (fbm(xz * 1.45) * 0.5 + 0.5));
-          float frostNoise = 0.68 + 0.32 * fbm(xz * 1.2 + 5.1);
-          float frost = clamp(max(outerFrost * frostNoise, plinthRime * 0.72), 0.0, 1.0);
-          baseCol = mix(baseCol, vec3(0.46, 0.64, 0.76), frost * 0.76);
+          float plinthRime = exp(-pow(plinthDist / 1.18, 2.0)) * (0.58 + 0.42 * (fbm(xz * 1.45) * 0.5 + 0.5));
+          float frost = clamp(max(windSnow * 0.50, plinthRime * 0.74) * uFrost, 0.0, 1.0);
+          baseCol = mix(baseCol, vec3(0.56, 0.72, 0.84), frost * 0.68);
 
-          // 5. Direct Schlick Fresnel reflection of the exact Aurora Borealis & snowy fjord panorama!
+          // 5. Crystal-clear Schlick Fresnel reflection of twin aurora arches & snowy fjord peaks!
           float fres = pow(1.0 - max(dot(N, V), 0.0), uFresnelPower);
           vec3 refl = reflect(-V, N);
-          vec3 skyRefl = sampleSkyReflection(refl) * (0.94 + uAudioEnergy * 0.08);
-          vec3 col = mix(baseCol, skyRefl, clamp(fres * uReflectStrength + 0.14, 0.0, 0.90));
+          float breath = 0.94 + 0.06 * sin(uTime * 0.55 + xz.x * 0.09) + uAudioEnergy * 0.08;
+          vec3 skyRefl = sampleSkyReflection(refl) * breath;
+          float reflMix = clamp(fres * uReflectStrength + 0.24, 0.0, 0.94) * (1.0 - frost * 0.58);
+          vec3 col = mix(baseCol, skyRefl, reflMix);
 
-          // 6. Cool aurora-moonlight specular glint across frozen micro-ripples
+          // Subtle animated emerald aurora ribbon sheen breathing inside the black mirror ice
+          float ribbonWave = 0.5 + 0.5 * sin(xz.x * 0.12 - uTime * 0.26 + fbm(xz * 0.06) * 2.4);
+          col += vec3(0.06, 0.58, 0.46) * ribbonWave * smoothstep(38.0, 8.0, radialDist) * (1.0 - frost * 0.6) * 0.09;
+
+          // Subtle warm amber Scandinavian reflection kiss right around the plinth under-rim
+          col += vec3(1.0, 0.56, 0.24) * exp(-pow(plinthDist / 1.35, 2.0)) * 0.24;
+
+          // Cool aurora-moonlight micro-glint
           vec3 H = normalize(uSunDir + V);
-          float spec = pow(max(dot(N, H), 0.0), 120.0);
-          col += uSunColor * spec * uGlint * 0.65;
+          float spec = pow(max(dot(N, H), 0.0), 140.0);
+          col += uSunColor * spec * uGlint * 0.45;
 
-          // Smooth melt into distant horizon fog so ice edge disappears seamlessly
-          float horizonMelt = smoothstep(22.0, 38.0, radialDist);
-          col = mix(col, mix(uFogColor, sampleSkyReflection(vec3(-V.x, 0.015, -V.z)), 0.7), horizonMelt * 0.85);
+          // Seamless melt into distant horizon panorama (zero edge wall!)
+          float horizonMelt = smoothstep(30.0, 62.0, radialDist);
+          col = mix(col, mix(uFogColor, sampleSkyReflection(vec3(-V.x, 0.012, -V.z)), 0.85), horizonMelt * 0.92);
 
-          float edgeFeather = smoothstep(0.0, 0.08, inside);
-          float alpha = uIceOpacity * mix(0.48, 0.90, depth01);
+          float edgeFeather = smoothstep(0.0, 0.06, inside);
+          float alpha = uIceOpacity * mix(0.60, 0.94, depth01);
           alpha = max(alpha, fres * uReflectStrength);
-          alpha = clamp(alpha + frost * 0.42 + cracks * 0.38, 0.0, 0.96) * edgeFeather;
-          alpha *= smoothstep(38.8, 30.0, radialDist) * uBlend;
+          alpha = clamp(alpha + frost * 0.35 + surfaceCrack * 0.38, 0.0, 0.97) * edgeFeather;
+          alpha *= smoothstep(66.0, 50.0, radialDist) * uBlend;
 
           gl_FragColor = vec4(min(col, vec3(0.84)), alpha);
         }
       `,
     });
 
-    const iceGeo = new THREE.CircleGeometry(39, 128);
+    const iceGeo = new THREE.CircleGeometry(66, 128);
     iceGeo.rotateX(-Math.PI / 2);
     this.iceMesh = new THREE.Mesh(iceGeo, iceMat);
     this.iceMesh.position.y = -0.05;
@@ -515,7 +520,6 @@ export class SnowSystemParticles {
     geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     geometry.setIndex([0, 1, 2, 0, 2, 3]);
 
-    // Deterministic seeded spawn points
     let seed = 7919;
     const rnd = () => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -537,13 +541,13 @@ export class SnowSystemParticles {
     this.uniforms = {
       uTime: { value: 0 },
       uBlend: { value: 0 },
-      uWind: { value: new THREE.Vector3(0.55, 0, 0.22) },
+      uWind: { value: new THREE.Vector3(0.45, 0, 0.18) },
       uVolume: { value: new THREE.Vector3(44, 24, 44) },
-      uSpeed: { value: 1.65 },
-      uSize: { value: 0.068 },
+      uSpeed: { value: 1.45 },
+      uSize: { value: 0.056 },
       uSway: { value: 0.52 },
-      uOpacity: { value: 0.78 },
-      uColor: { value: new THREE.Color('#d8eeff') },
+      uOpacity: { value: 0.72 },
+      uColor: { value: new THREE.Color('#dceeff') },
     };
 
     const material = new THREE.ShaderMaterial({
@@ -579,7 +583,6 @@ export class SnowSystemParticles {
 
           float phase = aRand * 6.2831853;
           float t = uTime;
-          // Exact figure-8 flutter from SnowSystemThreeJS/src/snow.js
           vec3 sway = vec3(
             sin(t * 0.7 + phase) + 0.35 * sin(t * 1.6 + phase * 1.7),
             0.0,
