@@ -62,6 +62,7 @@ export class VinylShelfEngine {
   private bloomEnabled = true;
   private dreamEnvPmremCache = new Map<THREE.Texture, THREE.WebGLRenderTarget>();
   private activeSceneEnvSource: THREE.Texture | null = null;
+  private prewarmTimerId: number | null = null;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private controls: OrbitControls;
@@ -261,6 +262,7 @@ export class VinylShelfEngine {
     this.composer.addPass(new OutputPass());
 
     this.setAmbiance(this.ambiance);
+    this.scheduleDreamworldPrewarm(this.ambiance, 650);
     this.rebuildHitTargets();
     this.bindEvents();
     this.exposeDebugHook();
@@ -342,6 +344,38 @@ export class VinylShelfEngine {
     this.scene.add(this.stageLight.target);
   }
 
+  private scheduleDreamworldPrewarm(mode: RoomAmbianceMode, delayMs = 650): void {
+    if (this.prewarmTimerId !== null) {
+      window.clearTimeout(this.prewarmTimerId);
+      this.prewarmTimerId = null;
+    }
+    if (this.stageEnvironmentMode !== 'dreamworld' || mode === 'custom') return;
+
+    const tryBuildPmrem = (attemptsLeft: number) => {
+      if (this.disposed) return;
+      const tex = this.dreamworlds.getEnvironmentTextureForMode(mode);
+      if (tex) {
+        if (!this.dreamEnvPmremCache.has(tex)) {
+          const rt = this.pmremGenerator.fromEquirectangular(tex);
+          this.dreamEnvPmremCache.set(tex, rt);
+        }
+        this.prewarmTimerId = null;
+        return;
+      }
+      if (attemptsLeft > 0) {
+        this.prewarmTimerId = window.setTimeout(() => tryBuildPmrem(attemptsLeft - 1), 250);
+      } else {
+        this.prewarmTimerId = null;
+      }
+    };
+
+    this.prewarmTimerId = window.setTimeout(() => {
+      if (this.disposed) return;
+      this.dreamworlds.prewarm(mode);
+      tryBuildPmrem(6);
+    }, delayMs);
+  }
+
   public setAmbiance(mode: RoomAmbianceMode): void {
     this.ambiance = mode;
     this.shelfBuilder.setAmbiance(mode);
@@ -349,6 +383,7 @@ export class VinylShelfEngine {
       mode,
       this.stageEnvironmentMode === 'dreamworld' && this.stageBlend > 0.05
     );
+    this.scheduleDreamworldPrewarm(mode, 120);
 
     if (mode === 'tokyo-rain') {
       this.roomMood = {
@@ -1513,6 +1548,10 @@ export class VinylShelfEngine {
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    if (this.prewarmTimerId !== null) {
+      window.clearTimeout(this.prewarmTimerId);
+      this.prewarmTimerId = null;
+    }
 
     const dom = this.renderer.domElement;
     dom.removeEventListener('pointermove', this.handlePointerMove);

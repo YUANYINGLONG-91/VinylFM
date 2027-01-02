@@ -1,0 +1,8 @@
+MIT License — Copyright (c) 2026 mohamedachrefelouafi
+
+PBR texture maps bundled in this directory are sourced from the following MIT-licensed repositories:
+- https://github.com/achrefelouafi/RainSystemThreeJS (public/Material_1/Asphalt025C_1K-JPG_*)
+- https://github.com/achrefelouafi/GrassSystemThreeJS (public/Ground103_1K-JPG_*, public/Moss002_1K-JPG_*)
+
+Underlying ambientCG 1K PBR photography maps (Asphalt025C, Ground103, Moss002) are released under CC0 1.0 Universal.
+Re-encoded at 1024x1024 JPEG quality 82 for fast WebGL2 loading in VinylFM.

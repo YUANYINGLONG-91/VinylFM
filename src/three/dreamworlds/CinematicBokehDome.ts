@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { resolveDreamworldAssetUrl } from './TripoAssetLoader';
+
+export function resolveDreamworldAssetUrl(fileName: string): string {
+  const baseUrl =
+    (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
+  return `${baseUrl}dreamworlds/${fileName}`;
+}
 
 const sharedTextureLoader = new THREE.TextureLoader();
 const envTexCache = new Map<string, Promise<THREE.Texture>>();

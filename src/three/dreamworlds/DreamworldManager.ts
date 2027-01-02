@@ -70,8 +70,19 @@ export class DreamworldManager {
     return world;
   }
 
+  public prewarm(mode: RoomAmbianceMode): void {
+    this.getOrCreateWorld(mode);
+  }
+
+  public getEnvironmentTextureForMode(mode: RoomAmbianceMode): THREE.Texture | null {
+    const world = this.cache.get(mode);
+    if (!world || typeof world.getEnvironmentTexture !== 'function') return null;
+    return world.getEnvironmentTexture();
+  }
+
   public setAmbiance(mode: RoomAmbianceMode, stageCurrentlyVisible: boolean): void {
     if (mode === this.activeMode) return;
+    this.prewarm(mode);
     if (stageCurrentlyVisible) {
       // Immediately hide any older dormant world so at most one world is ever visible
       for (const [m, w] of this.cache.entries()) {
